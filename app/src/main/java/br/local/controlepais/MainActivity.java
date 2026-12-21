@@ -15,7 +15,7 @@ import java.nio.charset.StandardCharsets;
 public final class MainActivity extends Activity {
     private static final String HOME = "http://192.168.1.1/";
     private static final int INK = 0xfff4f8fb, TEAL = 0xff6de9eb, MUTED = 0xffaebed1;
-    private static final int BG=0xff050d11, PANEL=0xff0d191e, LINE=0xff21414a;
+    private static final int BG=0xff080f19, PANEL=0xff151f2c;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView status;
     private LinearLayout cards;
@@ -71,7 +71,7 @@ public final class MainActivity extends Activity {
         ImageView icon = new ImageView(this);
         icon.setImageResource(getResources().getIdentifier("wifi_guard","drawable",getPackageName()));
         header.addView(icon,dp(35),dp(35));
-        TextView title = label("Controle dos Pais",19,INK,true);
+        TextView title = label("Controle dos Pais",21,INK,true);
         title.setPadding(dp(8),0,0,0);
         header.addView(title,weight());
         logout = action("Sair",false);
@@ -79,18 +79,21 @@ public final class MainActivity extends Activity {
         header.addView(logout);
         root.addView(header);
         LinearLayout tools = row();
-        status = label("Preparando…",13,MUTED,false);
+        status = label("Preparando…",15,MUTED,false);
         status.setPadding(0,dp(8),dp(6),dp(8));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         tools.addView(status,weight());
         refreshButton = action("Atualizar",true);
+        refreshButton.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x336de9eb),
+                neonShape(0xff102b37,0,16),null));
         refreshButton.setCompoundDrawablesWithIntrinsicBounds(drawable("reload_circle"),0,0,0);
         refreshButton.setCompoundDrawablePadding(dp(7));
         refreshButton.setOnClickListener(v -> refresh());
         tools.addView(refreshButton);
-        tools.setPadding(0,dp(6),0,dp(14));
+        tools.setPadding(0,dp(4),0,dp(12));
         root.addView(tools);
-        TextView version = label("0.4.4  ·  Teste",12,MUTED,false);
+        TextView version = label("0.4.5  ·  Teste",12,MUTED,false);
         version.setGravity(Gravity.CENTER);
         version.setPadding(0,dp(6),0,dp(8));
         autofill = getSystemService(android.view.autofill.AutofillManager.class);
@@ -484,9 +487,9 @@ public final class MainActivity extends Activity {
             n.contains("celular") || n.contains("phone") ? "mobile" : "device";
         ImageView icon = new ImageView(this);
         icon.setImageResource(drawable(key));
-        icon.setColorFilter(TEAL);
-        icon.setBackground(neonShape(BG,0,8));
-        icon.setPadding(dp(6),dp(6),dp(6),dp(6));
+        icon.setColorFilter(0xffb8d9e8);
+        icon.setBackground(neonShape(0xff223143,0,14));
+        icon.setPadding(dp(9),dp(9),dp(9),dp(9));
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return icon;
     }
@@ -494,19 +497,21 @@ public final class MainActivity extends Activity {
     private Switch neonSwitch(boolean on, boolean enabled, String description) {
         int color = enabled ? (on ? 0xffff647d : 0xff36efb6) : 0xff7c8d97;
         int fill = !enabled ? 0xff19252b : on ? 0xff3a1527 : 0xff10332c;
-        GradientDrawable track = neonShape(fill,color,13);
-        track.setSize(dp(52),dp(26));
-        GradientDrawable knob = neonShape(color,0,9);
-        knob.setSize(dp(18),dp(18));
+        GradientDrawable track = neonShape(fill,color,18);
+        track.setSize(dp(72),dp(36));
+        GradientDrawable knob = neonShape(color,0,14);
+        knob.setSize(dp(28),dp(28));
         GradientDrawable padding = neonShape(0,0,0);
-        padding.setSize(dp(26),dp(26));
+        padding.setSize(dp(36),dp(36));
         android.graphics.drawable.LayerDrawable thumb = new android.graphics.drawable.LayerDrawable(
-                new android.graphics.drawable.Drawable[]{padding,knob});
+                new android.graphics.drawable.Drawable[]{padding,knob,
+                    getDrawable(drawable(on ? "lock_closed" : "lock_open"))});
         thumb.setLayerInset(1,dp(4),dp(4),dp(4),dp(4));
+        thumb.setLayerInset(2,dp(9),dp(9),dp(9),dp(9));
         Switch control = new Switch(this);
         control.setShowText(false);
         control.setSplitTrack(false);
-        control.setSwitchMinWidth(dp(52));
+        control.setSwitchMinWidth(dp(72));
         control.setThumbDrawable(thumb);
         control.setTrackDrawable(track);
         control.setThumbTintList(null);
@@ -524,11 +529,8 @@ public final class MainActivity extends Activity {
         int count = rows.length();
         boolean allBlocks = true;
         scroll.scrollTo(0,0);
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(10),0,dp(10),0);
-        panel.setBackground(neonShape(PANEL,LINE,14));
-        if (count > 0) cards.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+        int cardHeight = count <= 5 ? 84 : 74;
+        boolean hasReadOnly = false;
         for (int i=0;i<count;i++) {
             JSONObject rule = rows.getJSONObject(i);
             String rawName = rule.getString("nome"), name = Session.displayName(rawName);
@@ -538,27 +540,19 @@ public final class MainActivity extends Activity {
             boolean duplicate = rule.getBoolean("duplicada");
             boolean enabled = block && !rule.optString("ref").isEmpty() && !duplicate && (on || off) && name.equals(rawName);
             allBlocks &= block;
-            if (i > 0) {
-                View divider = new View(this);
-                divider.setBackgroundColor(LINE);
-                panel.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
-            }
+            hasReadOnly |= !enabled;
             LinearLayout line = row();
-            line.setMinimumHeight(dp(58));
-            line.addView(deviceIcon(name),dp(30),dp(30));
-            TextView title = label(name,14,INK,true);
-            title.setSingleLine(true);
+            line.setMinimumHeight(dp(cardHeight));
+            line.setBackground(neonShape(PANEL,0,20));
+            line.setPadding(dp(14),dp(6),dp(14),dp(6));
+            line.addView(deviceIcon(name),dp(42),dp(42));
+            TextView title = label(name,17,INK,true);
+            title.setMaxLines(2);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            title.setPadding(dp(8),0,dp(4),0);
+            title.setPadding(dp(12),0,dp(10),0);
             line.addView(title,weight());
-            String badgeText = on || off ? (sites ? (on ? "Filtro ativo" : "Filtro inativo") :
-                    on ? "Ativa" : "Inativa") : "Incerta";
-            TextView badge = label("●  "+badgeText,11,on ? 0xffffafba : off ? 0xffa4eac7 : MUTED,true);
-            badge.setSingleLine(true);
-            badge.setPadding(0,0,dp(7),0);
-            line.addView(badge);
             String hint = (block ? "Regra de bloqueio" : sites ? "Filtro de sites" : "Regra")
-                    + " de " + name + ": " + badgeText;
+                    + " de " + name + ": " + (on ? "ligado" : off ? "desligado" : "estado incerto");
             if (duplicate) hint += ", nome repetido";
             if (!enabled) hint += ", somente leitura";
             else hint += on ? ", desativar" : ", ativar";
@@ -570,17 +564,26 @@ public final class MainActivity extends Activity {
                     onRuleToggle(rule,desired);
                 });
             }
-            line.addView(control,new LinearLayout.LayoutParams(-2,dp(48)));
-            panel.addView(line,new LinearLayout.LayoutParams(-1,-2));
+            if (on || off) line.addView(control,new LinearLayout.LayoutParams(-2,dp(56)));
+            else {
+                TextView unknown = label("?",22,MUTED,true);
+                unknown.setGravity(Gravity.CENTER);
+                unknown.setContentDescription(hint);
+                line.addView(unknown,dp(72),dp(56));
+            }
+            LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-1,-2);
+            spacing.bottomMargin = dp(10);
+            cards.addView(line,spacing);
         }
         status.setText(count == 0 ? "Nenhuma regra cadastrada" :
                 count + (count == 1 ? " regra" : " regras") + (allBlocks ? " de bloqueio" : ""));
         if (count > 0) {
-            TextView note = label("Interruptores indisponíveis ficam somente para leitura.\nO bloqueio segue os horários do roteador.",12,MUTED,false);
-            note.setPadding(dp(12),dp(10),dp(12),dp(10));
-            note.setBackground(neonShape(PANEL,LINE,10));
+            TextView note = label("O bloqueio segue os horários do roteador." +
+                    (hasReadOnly ? "\nControles cinza são apenas para leitura." : ""),13,MUTED,false);
+            note.setCompoundDrawablesWithIntrinsicBounds(drawable("clock_outline"),0,0,0);
+            note.setCompoundDrawablePadding(dp(9));
+            note.setPadding(dp(6),dp(4),dp(4),dp(6));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
-            params.topMargin=dp(12);
             cards.addView(note,params);
         }
         session.cards();
