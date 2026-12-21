@@ -26,6 +26,8 @@ public final class MainActivity extends Activity {
     private int step, epoch, samples;
     private long deadline, progressAt;
     private int readRetries;
+    private boolean documentRetried, verifyAfterNavigation;
+    private static final long ROUTE_TIMEOUT = 1200L;
     private boolean waitingForWifi;
     private boolean ready, active, retryDocument, exiting;
     private JSONObject reviewRule;
@@ -103,7 +105,7 @@ public final class MainActivity extends Activity {
         tools.addView(refreshButton);
         tools.setPadding(0,dp(4),0,dp(12));
         root.addView(tools);
-        TextView version = label("0.4.6  ·  Teste",12,MUTED,false);
+        TextView version = label("0.4.7  ·  Teste",12,MUTED,false);
         version.setGravity(Gravity.CENTER);
         version.setPadding(0,dp(6),0,dp(8));
         autofill = getSystemService(android.view.autofill.AutofillManager.class);
@@ -194,6 +196,8 @@ public final class MainActivity extends Activity {
         boolean busy = reviewRule != null && session.screen == Session.Screen.LOADING;
         scroll.setVisibility(!session.secure() || busy ? View.VISIBLE : View.GONE);
         scroll.setAlpha(busy ? 0.65f : 1f);
+        scroll.setImportantForAccessibility(busy
+                ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         if (!session.secure()) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
     private boolean wifi() {
@@ -270,6 +274,12 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         if (!ready || !active || exiting) return;
+        documentRetried = false;
+        verifyAfterNavigation = false;
+        startRead();
+    }
+
+    private void startRead() {
         cancelRead();
         readRetries = 0;
         progressAt = SystemClock.elapsedRealtime();
@@ -283,13 +293,16 @@ public final class MainActivity extends Activity {
         status.setText(reviewRule == null ? "Carregando regras…" :
                 sent ? "Confirmando alteração…" : "Conferindo regra…");
         deadline = SystemClock.elapsedRealtime()+30000;
-        if (web == null) {
-            createPanel();
-            web.loadUrl(HOME);
-        } else if (retryDocument) {
+        if (web == null || retryDocument) {
+            if (web == null) createPanel();
             retryDocument = false;
+            int token = epoch;
             web.loadUrl(HOME);
-        } else if (session.freshRead) step = -3;
+            // Aguarda o callback da navegação antes de consultar o DOM antigo.
+            handler.postDelayed(() -> poll(token),450);
+            return;
+        }
+        if (session.freshRead) step = -3;
         poll(epoch);
     }
     private void createPanel() {
@@ -326,8 +339,10 @@ public final class MainActivity extends Activity {
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError err) {
                 if (v == web && r.isForMainFrame()) {
-                    retryDocument = true;
-                    fail("Painel indisponível. Confira o Wi-Fi e atualize.");
+                    if (!retryReadDocument()) {
+                        retryDocument = true;
+                        fail("Painel indisponível. Confira o Wi-Fi e atualize.");
+                    }
                 }
             }
             @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse res) {
@@ -337,29 +352,38 @@ public final class MainActivity extends Activity {
                 fail(code==401 || code==403 ? "Acesso recusado. Atualize para consultar o painel." :
                     "O painel não respondeu corretamente. Atualize.");
             }
-            @Override public void onPageFinished(WebView v, String url) {
-                if (v == web && allowed(Uri.parse(url)) && session.screen != Session.Screen.ERROR)
-                    retryDocument = false;
-            }
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
-                if (v != web || !active) return;
+                if (v != web || !active || exiting) return;
                 retryDocument = false;
                 if (!allowed(Uri.parse(url))) {
                     v.stopLoading();
                     fail("Navegação bloqueada.");
                     return;
                 }
-                reviewRule = null;
+                if (reviewRule != null && sent) verifyAfterNavigation = true;
+                reviewRule = null; // Referências não atravessam documentos.
                 cancelRead();
                 session.begin();
                 renderScreen();
                 progressAt = SystemClock.elapsedRealtime();
-                readRetries = 0;
                 deadline = SystemClock.elapsedRealtime()+30000;
-                status.setText("Carregando painel…");
+                status.setText(verifyAfterNavigation ? "Consultando o novo estado…" : "Carregando painel…");
                 poll(epoch);
             }
         });
+    }
+
+    private boolean retryReadDocument() {
+        if (documentRetried || reviewRule != null || !active || exiting || !wifi()
+                || session.screen == Session.Screen.LOGIN) return false;
+        documentRetried = true;
+        retryDocument = true;
+        int token = ++epoch;
+        handler.removeCallbacksAndMessages(null);
+        handler.postDelayed(() -> {
+            if (epoch==token && active && !exiting && retryDocument) startRead();
+        },300);
+        return true;
     }
 
     // Reabrir a lista é sempre leitura. Nunca voltar à etapa de envio.
@@ -377,7 +401,8 @@ public final class MainActivity extends Activity {
     private void poll(int token) {
         if (token != epoch || !active || web == null) return;
         if (session.screen != Session.Screen.LOGIN && SystemClock.elapsedRealtime()>deadline) {
-            fail("Leitura incompleta. Confira a conexão e tente novamente.");
+            if (reviewRule != null) recoverToggle();
+            else if (!retryReadDocument()) fail("Leitura incompleta. Confira a conexão e tente novamente.");
             return;
         }
         if (web.getProgress() < 100 && session.screen != Session.Screen.LOGIN) {
@@ -390,14 +415,15 @@ public final class MainActivity extends Activity {
             try {
                 JSONObject result = new JSONObject(raw);
                 String type = result.getString("tipo");
-                if ("login".equals(type)) reviewRule = null;
-                if (session.form("login".equals(type),web.getProgress()==100)) {
+                boolean login = "login".equals(type);
+                if (session.form(login,web.getProgress()==100)) {
+                    if (reviewRule != null && sent) verifyAfterNavigation = true;
+                    reviewRule = null;
                     retryDocument = false;
                     step = 0;
-                    reviewRule = null;
                     status.setText(session.expired ? "O painel solicitou novo login." : "Entrar no painel do roteador");
                     renderScreen();
-                } else if (!"login".equals(type) && session.screen == Session.Screen.LOGIN) {
+                } else if (!login && session.screen == Session.Screen.LOGIN) {
                     session.begin();
                     renderScreen();
                     progressAt = SystemClock.elapsedRealtime();
@@ -408,8 +434,11 @@ public final class MainActivity extends Activity {
                     step = result.getInt("numero");
                     progressAt = SystemClock.elapsedRealtime();
                 }
-                if ("aguarde".equals(type) && SystemClock.elapsedRealtime()-progressAt>3500
-                        && readAgain(token)) return;
+                if ("aguarde".equals(type) && session.screen != Session.Screen.LOGIN) {
+                    long stalled = SystemClock.elapsedRealtime()-progressAt;
+                    if (stalled > (step<0 ? ROUTE_TIMEOUT : 3500L) && readAgain(token)) return;
+                    if (stalled > 3500 && retryReadDocument()) return;
+                }
                 if ("lista".equals(type) || "ambiguo".equals(type)) {
                     samples = raw.equals(previous) ? samples+1 : 1;
                     previous = raw;
@@ -420,8 +449,13 @@ public final class MainActivity extends Activity {
                         if ("ambiguo".equals(type)) fail("Identificação ambígua. Tente atualizar.");
                         else {
                             JSONArray rows = result.getJSONArray("regras");
-                            if (reviewRule == null) show(rows);
-                            else checkOperation(rows,token);
+                            if (reviewRule == null) {
+                                show(rows);
+                                if (verifyAfterNavigation) {
+                                    verifyAfterNavigation = false;
+                                    Toast.makeText(this,"Lista atualizada. Confira o estado da regra.",Toast.LENGTH_LONG).show();
+                                }
+                            } else checkOperation(rows,token);
                         }
                         return;
                     }
@@ -459,9 +493,16 @@ public final class MainActivity extends Activity {
         if (step==3 && Session.retryRead(false,true,sent,
                 target==null || before.equals(target.optString("estado")),readRetries)
                 && readAgain(token)) return;
-        if (step!=3 || target==null || !wifi() ||
+        if (!wifi()) {
+            waitingForWifi = true;
+            fail("Aguardando o Wi-Fi de casa…");
+            return;
+        }
+        if (step!=3 || target==null ||
                 !(sent ? after : before).equals(target.optString("estado"))) {
-            fail("Regra ou estado não confirmado. Atualize para conferir.");
+            reviewRule = null;
+            show(rows);
+            Toast.makeText(this,"Alteração não confirmada. Lista atualizada.",Toast.LENGTH_LONG).show();
             return;
         }
         if (sent) {
@@ -472,7 +513,7 @@ public final class MainActivity extends Activity {
         }
         status.setText("Conferindo a regra…");
         handler.postDelayed(() -> {
-            if (epoch==token) fail("Sem confirmação. Atualize para consultar a regra.");
+            if (epoch==token) recoverToggle();
         },12000);
         runOnce(token,"abrir");
     }
@@ -483,7 +524,7 @@ public final class MainActivity extends Activity {
         boolean apply = phase.equals("aplicar");
         if (epoch!=token || reviewRule==null || !active || exiting || web==null || sent) return;
         if (!wifi() || web.getProgress()!=100) {
-            fail("Painel indisponível. Atualize para conferir.");
+            recoverToggle();
             return;
         }
         JSONObject request = new JSONObject();
@@ -512,14 +553,20 @@ public final class MainActivity extends Activity {
                 }
             }
             if (!(apply ? "enviado" : "aberto").equals(result)) {
-                fail("Alteração não confirmada. Atualize para conferir.");
+                recoverToggle();
                 return;
             }
             if (!apply) handler.postDelayed(() -> runOnce(token,"pronto"),80);
             else handler.postDelayed(() -> {
                 if (epoch==token && active && reviewRule!=null && sent) refresh();
-            },600);
+            },350);
         });
+    }
+
+    private void recoverToggle() {
+        reviewRule = null;
+        refresh(); // Só consulta: a operação anterior nunca é reenviada.
+        verifyAfterNavigation = true;
     }
 
     private int drawable(String key) {

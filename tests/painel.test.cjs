@@ -223,3 +223,24 @@ test('esperar pelo botão habilitado não dispara gravação',()=>{
   assert.equal(read(0,req).tipo,'enviado');
   assert.equal(saves.length,1);
 });
+
+test('primeira consulta retoma da página inicial já carregada sem clicar em Início',()=>{
+  const {doc,read}=page();
+  doc.body.insertAdjacentHTML('beforeend',
+    '<div id="LogOffLnk"></div><button id="homePage">Início</button><h1>Dispositivos WLAN</h1>');
+  let clicks=0;
+  doc.getElementById('homePage').onclick=()=>clicks++;
+  assert.equal(read(-3).numero,0);
+  assert.equal(clicks,0);
+});
+
+test('releitura não aceita tela home enquanto lista antiga está visível',()=>{
+  const {doc,read,render}=page();
+  render(row(1,'Aurora',true,false));
+  doc.body.insertAdjacentHTML('beforeend',
+    '<div id="LogOffLnk"></div><button id="homePage">Início</button><h1>Dispositivos WLAN</h1>');
+  assert.equal(read(-3).numero,-1);
+  assert.equal(read(-1).tipo,'aguarde');
+  doc.getElementById('ParentCtrl_container').hidden=true;
+  assert.equal(read(-1).numero,0);
+});

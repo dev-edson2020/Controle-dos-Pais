@@ -23,6 +23,9 @@
     // Retorno ou atualização: abandonar a lista antiga pelo menu, sem recarregar a raiz.
     if (etapa < 0) {
         if (!autenticado) return {tipo:'aguarde'};
+        const homeReady = !painel && document.body.innerText.includes('Dispositivos WLAN');
+        if (homeReady && (etapa===-3 || etapa===-1))
+            return {tipo:'passo', numero:0};
         const inicio = unica(document,'#homePage');
         const abrir = unica(document,'[aria-label="Abrir Menu"],[title="Abrir Menu"]');
         if (etapa === -3 && inicio) {
@@ -39,8 +42,6 @@
         }
         // O painel pode ignorar o primeiro clique enquanto conclui o Ajax.
         // Só avançar quando a seção anterior tiver saído da tela.
-        if (etapa === -1 && !painel && document.body.innerText.includes('Dispositivos WLAN'))
-            return {tipo:'passo', numero:0};
         return {tipo:'aguarde'};
     }
     if (painel && unica(document,'#ParentCtrlBar')) {
