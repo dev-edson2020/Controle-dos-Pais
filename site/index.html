@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Downloads de teste do aplicativo Android Controle dos Pais.">
+<title>Controle dos Pais | APK de teste</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0a101d;color:#eaf2ff}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:1.25rem;background:radial-gradient(ellipse at 50% 0%,#182d44,transparent 62%)}
+main{width:min(100%,30rem);padding:clamp(1.4rem,5vw,2.4rem);border:1px solid #35465e;border-radius:1.5rem;background:#131b29;box-shadow:0 1rem 3rem #0005}
+svg{color:#70dce9}h1{margin:.6rem 0;font-size:clamp(1.8rem,6vw,2.5rem);letter-spacing:-.05em}p{color:#bbc9dc;line-height:1.5}
+.badge{display:inline-block;margin-top:.8rem;border:1px solid #496074;border-radius:1rem;padding:.25rem .65rem;font-size:.8rem;color:#abedf5}
+a{color:#9ce9f2}#download{display:block;text-align:center;text-decoration:none;border-radius:.7rem;padding:.85rem;background:#99edf4;color:#102232;font-weight:700}#download[hidden]{display:none}a:focus-visible{outline:2px solid white;outline-offset:4px}
+small{display:block;color:#bbc9dc;margin-top:1rem;line-height:1.5}
+</style></head>
+<body><main>
+<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+<h1>Controle dos Pais</h1>
+<p>Instale a versão de teste do aplicativo para Android 9 ou superior.</p>
+<strong id="version" class="badge" hidden></strong>
+<p id="status" role="status"></p>
+<a id="download" hidden>Baixar APK</a>
+<p><a href="https://github.com/dev-edson2020/Controle-dos-Pais/releases">Ver versões no GitHub</a></p>
+<small>Esta página serve apenas para baixar o app. O acesso ao roteador acontece no celular, pelo Wi-Fi de casa.</small>
+</main><script>
+(async () => {
+  const status = document.getElementById('status');
+  status.textContent = 'Consultando versões de teste…';
+  const root = 'https://github.com/dev-edson2020/Controle-dos-Pais/releases/download/';
+  try {
+    const response = await fetch('https://api.github.com/repos/dev-edson2020/Controle-dos-Pais/releases?per_page=30', { signal: AbortSignal.timeout(6000) });
+    if (!response.ok) throw new Error('GitHub indisponível');
+    const releases = await response.json();
+    const candidates = [];
+    for (const release of releases) {
+      const version = /^v(\d+)\.(\d+)\.(\d+)(?:-leitura)?$/.exec(release.tag_name);
+      if (!version || release.draft) continue;
+      const asset = release.assets.find(file =>
+        file.state === 'uploaded' &&
+        /^Controle-dos-Pais-[A-Za-z0-9.-]+\.apk$/.test(file.name) &&
+        file.browser_download_url === root + release.tag_name + '/' + file.name);
+      if (asset) candidates.push({ numbers: version.slice(1).map(Number), tag: release.tag_name, url: asset.browser_download_url });
+    }
+    candidates.sort((a, b) => b.numbers[0] - a.numbers[0] || b.numbers[1] - a.numbers[1] || b.numbers[2] - a.numbers[2]);
+    const latest = candidates[0];
+    if (!latest) { status.textContent = 'Nenhum APK de teste encontrado. Confira os Releases do GitHub.'; return; }
+    const version = document.getElementById('version');
+    version.textContent = 'Teste ' + latest.tag;
+    version.hidden = false;
+    const download = document.getElementById('download');
+    download.href = latest.url;
+    download.hidden = false;
+    status.textContent = '';
+  } catch {
+    status.textContent = 'Não foi possível consultar as versões. Use o link do GitHub abaixo.';
+  }
+})();
+</script></body></html>
