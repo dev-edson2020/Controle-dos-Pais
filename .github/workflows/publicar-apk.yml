@@ -28,7 +28,9 @@ jobs:
         shell: bash
         run: |
           sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          if [[ ! -f "$sdk/platforms/android-35/android.jar" || ! -x "$sdk/build-tools/35.0.0/aapt2" ]]; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "platforms;android-35" "build-tools;35.0.0"
+          fi
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           tools="$sdk/build-tools/35.0.0"
