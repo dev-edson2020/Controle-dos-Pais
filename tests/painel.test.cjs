@@ -111,13 +111,13 @@ function editorPage(html) {
   f.doc.body.insertAdjacentHTML('afterbegin','<button id="LogOffLnk" hidden></button>');
   return f;
 }
-test('edição abre somente os detalhes oficiais do alvo sem marcar rádio nem aplicar',()=>{
+test('nome e estado sem vínculo nunca autorizam edição',()=>{
   const {doc,read} = editorPage(row(2,'Outro',false,true) + row(9,'Alvo',false,true) +
     editorMode(9) + '<button id="apply">Aplicar</button>');
   const clicks = [];
   doc.addEventListener('click',e=>clicks.push(e.target.id));
-  assert.equal(read(0,editorRequest).tipo,'editar');
-  assert.deepEqual(clicks,['instName_ParentCtrl:9']);
+  assert.equal(read(0,editorRequest).tipo,'mudou');
+  assert.deepEqual(clicks,[]);
   assert.equal(doc.getElementById('Enable0:ParentCtrl:9').checked,true);
 });
 test('não abre edição se regra sumir, duplicar, trocar estado ou perder ação',()=>{
@@ -136,4 +136,64 @@ test('edição exige sessão autenticada',()=>{
   const {read,render}=page();
   render(row(9,'Alvo',false,true)+editorMode(9));
   assert.equal(read(0,editorRequest).tipo,'mudou');
+});
+function form(n,name,unit,on=false){
+  const line=row(n,name,on,!on).replaceAll('type="radio"','type="radio" name="pair'+n+'"');
+  const id=k=>k+':'+n;
+  const parts=['02','00','00','00','00',unit].map((v,j)=>
+    '<input id="'+id('sub_ChildId'+j)+'" value="'+v+'">').join('');
+  const days=['EveryDay','Time_Day_Su','Time_Day_M','Time_Day_T','Time_Day_We',
+    'Time_Day_Th','Time_Day_Fri','Time_Day_Sa'].map(k=>'<input type="checkbox" id="'+id(k)+'" checked>').join('');
+  const time=['StartHour','StartMin','EndHour','EndMin'].map(k=>
+    '<select id="'+id(k)+'"><option>01</option><option>02</option></select>').join('');
+  return '<div class="form_content">'+line+'<div id="changeArea_MACFilter:'+n+'">'+
+    '<input id="Name:ParentCtrl:'+n+'" value="'+name+'">'+parts+days+time+editorMode(n)+
+    '<input type="button" value="Aplicar" id="Btn_apply_ParentCtrl:'+n+'"></div></div>';
+}
+function fixture(){
+  const f=page(), saves=[];
+  const show=html=>{
+    f.render(html);
+    f.doc.body.insertAdjacentHTML('afterbegin','<button id="LogOffLnk">Sair</button>');
+    return f.read(0).regras;
+  };
+  f.doc.addEventListener('click',e=>{if(e.target.value==='Aplicar')saves.push(e.target.id)});
+  const [r]=show(form(1,'Alvo','01')+form(2,'Outra','02'));
+  assert.ok(r.ref);
+  return {...f,show,saves,req:{ref:r.ref,esperado:'desligado',fase:'aplicar'}};
+}
+test('reordenação e novo índice mantêm identidade, somente um Aplicar e releitura nos dois sentidos',()=>{
+  const {doc,read,show,saves,req}=fixture();
+  const html=form(1,'Outra','02')+form(8,'Alvo','01');
+  const rows=show(html);
+  assert.equal(rows[1].ref,req.ref);
+  assert.equal(read(0,{...req,fase:'abrir'}).tipo,'aberto');
+  assert.equal(read(0,req).tipo,'enviado');
+  assert.equal(read(0,req).tipo,'mudou');
+  assert.deepEqual(saves,['Btn_apply_ParentCtrl:8']);
+  const after=show(form(3,'Alvo','01',true)+form(2,'Outra','02'));
+  assert.equal(after[0].ref,req.ref);
+  assert.equal(after[0].estado,'ligado');
+  assert.equal(read(0,{...req,esperado:'ligado'}).tipo,'enviado');
+  assert.deepEqual(saves,['Btn_apply_ParentCtrl:8','Btn_apply_ParentCtrl:3']);
+  assert.equal(show(html)[1].estado,'desligado');
+  assert.ok(!JSON.stringify(read(0)).includes('020000000001'));
+});
+test('mudanças concorrentes, duplicações ou sessão inválida impedem Aplicar',()=>{
+  for(const mutate of [
+    f=>f.show(form(1,'Alvo','03')),
+    f=>f.show(form(1,'Alvo','01')+form(2,'Outra','01')),
+    f=>f.show(form(1,'Alvo','01')+form(2,'Alvo','02')),
+    f=>f.show(form(1,'Alvo','01').replace('Banir Acesso à Internet','URL Lista Negra')),
+    f=>f.doc.getElementById('StartHour:1').selectedIndex=1,
+    f=>f.doc.getElementById('Time_Day_M:1').checked=false,
+    f=>f.doc.getElementById('LogOffLnk').remove(),
+    f=>f.doc.getElementById('Btn_apply_ParentCtrl:1').remove(),
+    f=>f.doc.getElementById('Enable1:ParentCtrl:1').onclick=()=>f.doc.getElementById('EndHour:1').selectedIndex=1
+  ]){
+    const f=fixture();
+    mutate(f);
+    assert.equal(f.read(0,f.req).tipo,'mudou');
+    assert.deepEqual(f.saves,[]);
+  }
 });

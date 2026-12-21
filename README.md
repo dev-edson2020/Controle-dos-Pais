@@ -6,17 +6,17 @@ Aplicativo Android nativo planejado para administrar as regras de Controle dos P
 
 Após o login original do roteador, o aplicativo abrirá o painel de regras. A sessão será reutilizada enquanto válida, sem salvar a senha. Ao abrir, voltar ao primeiro plano ou tocar em **Atualizar**, o usuário verá a lista relida do roteador, com um card por regra cadastrada. A presença de um aparelho no Wi-Fi não cria um card.
 
-Cada card permitirá ligar ou desligar a regra, preservando horários e demais configurações. Vermelho indica regra ativa e verde indica regra inativa. O horário determina quando a regra ativa se aplica. A confirmação de gravação dependerá de uma nova leitura.
+Cada card de bloqueio elegível permite ligar ou desligar a regra, preservando horários e demais configurações. Vermelho indica regra ativa e verde indica regra inativa. O horário determina quando a regra ativa se aplica. A confirmação de gravação dependerá de uma nova leitura.
 
 Criar, renomear e excluir regras pelo app fica fora do escopo inicial. O app acompanhará essas mudanças feitas no painel local. Não haverá alteração de firmware nem exposição do roteador à internet.
 
 ## Estado atual
 
-Versão de teste 0.4.3: lista Neon compacta com um interruptor por regra. O interruptor abre os detalhes no painel original. Confira o aparelho e o horário, selecione Ligado ou Desligado, toque em Aplicar no painel e depois em Conferir no app. Nenhum comando é enviado automaticamente. Regras ambíguas ficam somente leitura. A gravação observada no Chrome e o efeito do bloqueio no S10 são verificações distintas. A entrega final continua pendente.
+Versão de teste 0.4.4. O interruptor Neon altera regras de bloqueio de internet pelo formulário oficial em segundo plano. Filtros de sites, vínculos repetidos e regras sem identificação segura permanecem somente para leitura. O app confirma a alteração após consultar a lista novamente. Em caso de erro, atualize antes de decidir se deseja tentar outra vez.
 
 ## Teste no Android
 
-Instale `build/Controle-dos-Pais-v0.4.3-teste.apk` em Android 9 ou superior. Use exclusivamente o Wi-Fi doméstico. O painel usa HTTP sem criptografia. Confira a rede antes de digitar a senha no formulário original. Não prossiga se aparecer um aviso de segurança.
+Instale `build/Controle-dos-Pais-v0.4.4-teste.apk` em Android 9 ou superior. Use exclusivamente o Wi-Fi doméstico. O painel usa HTTP sem criptografia. Confira a rede antes de digitar a senha no formulário original. Não prossiga se aparecer um aviso de segurança.
 
 Esta revisão mantém a WebView durante a exibição dos cards, ao minimizar e ao atualizar. A releitura passa por Inicio e aguarda a área de dispositivos WLAN antes de reabrir os controles parentais. Sair encerra a sessão local do app. O encerramento no servidor não foi verificado. O processo pode ser encerrado pelo Android em segundo plano.
 
@@ -41,4 +41,3 @@ O leitor interpreta a estrutura observada no F670L V9.0.11P3N10. O sufixo da lin
 - [Plano, riscos e decisões pendentes](docs/PLANO.md)
 - [Testes e restauração](docs/TESTES.md)
 - [Orientações para agentes](AGENTS.md)
-

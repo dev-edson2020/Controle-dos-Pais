@@ -11,6 +11,7 @@
     const autenticado = document.getElementById('LogOffLnk');
     const painel = unica(document,'#ParentCtrl_container');
     if (!painel && unica(document,'input[type=password]')) {
+        delete window[Symbol.for('controlepais.referencias')];
         if (unica(document,'#LogOffLnk') || unica(document,'#ParentCtrlBar'))
             return {tipo:'aguarde'};
         return {tipo:'login'};
@@ -67,24 +68,85 @@
         for (const regra of regras) {
             regra.duplicada = regras.some(r => r !== regra && r.nome === regra.nome);
         }
+        // Vínculo e política nunca saem do documento. O Android só recebe uma
+        // referência aleatória válida enquanto esse documento existir.
+        const chave = Symbol.for('controlepais.referencias');
+        if (!window[chave]) {
+            let anteriores = new Map();
+            window[chave] = assinaturas => {
+                const atuais = new Map();
+                const refs = assinaturas.map(a => {
+                    if (!a) return '';
+                    const ref = anteriores.get(a) ||
+                        Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+                    atuais.set(a,ref);
+                    return ref;
+                });
+                anteriores = atuais;
+                return refs;
+            };
+        }
+        const detalhes = linhas.map((linha,i) => {
+            const n = linha.id.split(':').pop();
+            const grupo = linha.closest('.form_content');
+            if (!grupo || grupo.querySelectorAll('[id^="topLine_ParentCtrl:"]').length!==1 ||
+                grupo.querySelectorAll('[id^="Btn_apply_ParentCtrl:"]').length!==1) return null;
+            const campo = k => {
+                const itens = painel.querySelectorAll('[id="'+k+':'+n+'"]');
+                return itens.length===1 && grupo.contains(itens[0]) ? itens[0] : null;
+            };
+            const partes = Array.from({length:6},(_,j)=>campo('sub_ChildId'+j));
+            if (partes.some(p=>!p || !/^[a-f0-9]{2}$/i.test(p.value))) return null;
+            const vinculo = partes.map(p=>p.value.toLowerCase()).join('');
+            if (/^(0{12}|f{12})$/.test(vinculo)) return null;
+            const dias = ['EveryDay','Time_Day_Su','Time_Day_M','Time_Day_T','Time_Day_We',
+                'Time_Day_Th','Time_Day_Fri','Time_Day_Sa'].map(campo);
+            const tempos = ['StartHour','StartMin','EndHour','EndMin','FilterMode'].map(campo);
+            const aplicar = campo('Btn_apply_ParentCtrl');
+            const area = campo('changeArea_MACFilter');
+            const nome = campo('Name:ParentCtrl');
+            const titulo = campo('instName_ParentCtrl');
+            if (!area || !aplicar || !area.contains(aplicar) || aplicar.value!=='Aplicar' ||
+                !nome || nome.value!==regras[i].nome || !titulo || !linha.contains(titulo) ||
+                dias.some(d=>!d || d.type!=='checkbox') ||
+                tempos.some(t=>!t || !t.selectedOptions || t.selectedOptions.length!==1)) return null;
+            const assinatura = JSON.stringify([vinculo,nome.value,dias.map(d=>d.checked),
+                tempos.map(t=>[t.value,t.selectedOptions[0].textContent])]);
+            return {vinculo,assinatura,aplicar,titulo,grupo};
+        });
+        const refs = window[chave](detalhes.map((d,i)=>{
+            if (!d || detalhes.some(outro=>!outro) ||
+                detalhes.filter(outro=>outro.vinculo===d.vinculo).length!==1 ||
+                regras[i].duplicada || regras[i].tipo!=='internet' || regras[i].estado==='incerto') return '';
+            return d.assinatura;
+        }));
+        regras.forEach((r,i)=>{r.ref=refs[i]});
         if (editar) {
-            if (!autenticado) return {tipo:'mudou'};
-            // Abre os detalhes oficiais para conferência humana. O botão Aplicar
-            // e as opções do firmware continuam sob controle do usuário.
-            const alvo = regras.filter(r => r.nome === editar.nome);
-            if (!['ligado','desligado'].includes(editar.esperado) ||
-                alvo.length !== 1 || alvo[0].duplicada ||
-                alvo[0].tipo !== editar.tipo || alvo[0].estado !== editar.esperado ||
-                !['internet','sites'].includes(alvo[0].tipo))
-                return {tipo:'mudou'};
-            const linha = linhas[regras.indexOf(alvo[0])];
-            const titulo = unica(linha,'[id^="instName_ParentCtrl:"]');
-            const n = linha.id.slice('topLine_ParentCtrl:'.length);
-            if (!titulo || !titulo.isConnected) return {tipo:'mudou'};
-            const modo = painel.querySelectorAll('select[id="FilterMode:'+n+'"]');
-            if (modo.length !== 1) return {tipo:'mudou'};
-            if (!visivel(modo[0])) titulo.click();
-            return {tipo:'editar'};
+            const falha = {tipo:'mudou'};
+            if (!autenticado || !visivel(autenticado) || lista(document,'input[type=password]').length ||
+                !editar.ref || refs.filter(ref=>ref===editar.ref).length!==1) return falha;
+            const i = refs.indexOf(editar.ref), alvo = regras[i], d = detalhes[i];
+            if (alvo.estado!==editar.esperado || alvo.tipo!=='internet' ||
+                !['ligado','desligado'].includes(alvo.estado)) return falha;
+            if (editar.fase==='abrir') {
+                if (!visivel(d.aplicar)) d.titulo.click();
+                return {tipo:'aberto'};
+            }
+            if (editar.fase!=='aplicar' || !visivel(d.aplicar) || d.aplicar.disabled) return falha;
+            const radio = estado => unica(linhas[i],estado==='ligado' ?
+                'input[type=radio][id^="Enable1:ParentCtrl:"]' : 'input[type=radio][id^="Enable0:ParentCtrl:"]');
+            const antigo = radio(alvo.estado);
+            const novo = radio(alvo.estado==='ligado'?'desligado':'ligado');
+            if (!novo || !antigo || novo.disabled || !antigo.checked || novo.checked) return falha;
+            novo.click();
+            if (!novo.checked || antigo.checked || !d.aplicar.isConnected ||
+                !d.grupo.contains(d.aplicar) || !visivel(d.aplicar) || d.aplicar.disabled) return falha;
+            const conferido = ler(0);
+            if (conferido.tipo!=='lista' || !conferido.regras[i] || conferido.regras[i].ref!==editar.ref ||
+                conferido.regras[i].estado===alvo.estado || !visivel(autenticado) ||
+                lista(document,'input[type=password]').length) return falha;
+            d.aplicar.click();
+            return {tipo:'enviado'};
         }
         return {tipo:'lista', regras};
     }

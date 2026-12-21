@@ -25,9 +25,9 @@ public final class MainActivity extends Activity {
     private String reader, previous;
     private int step, epoch, samples;
     private long deadline;
-    private boolean ready, active, retryDocument, exiting, officialEditor;
+    private boolean ready, active, retryDocument, exiting;
     private JSONObject reviewRule;
-    private boolean reviewDesired;
+    private boolean sent;
     private final Session session = new Session();
     private LinearLayout loginOptions;
     private CheckBox remember;
@@ -90,7 +90,7 @@ public final class MainActivity extends Activity {
         tools.addView(refreshButton);
         tools.setPadding(0,dp(6),0,dp(14));
         root.addView(tools);
-        TextView version = label("0.4.3  ·  Teste",12,MUTED,false);
+        TextView version = label("0.4.4  ·  Teste",12,MUTED,false);
         version.setGravity(Gravity.CENTER);
         version.setPadding(0,dp(6),0,dp(8));
         autofill = getSystemService(android.view.autofill.AutofillManager.class);
@@ -170,13 +170,13 @@ public final class MainActivity extends Activity {
         boolean form = session.screen == Session.Screen.LOGIN;
         if (session.secure()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (web != null) {
-            web.setVisibility(form || officialEditor ? View.VISIBLE : View.INVISIBLE);
+            web.setVisibility(form ? View.VISIBLE : View.INVISIBLE);
             configureAutofill();
         }
         loginOptions.setVisibility(form ? View.VISIBLE : View.GONE);
         refreshButton.setVisibility(form ? View.GONE : View.VISIBLE);
-        refreshButton.setText(officialEditor ? "Conferir" : "Atualizar");
-        refreshButton.setEnabled(officialEditor || session.screen == Session.Screen.CARDS || session.screen == Session.Screen.ERROR);
+        refreshButton.setText("Atualizar");
+        refreshButton.setEnabled(session.screen == Session.Screen.CARDS || session.screen == Session.Screen.ERROR);
         logout.setEnabled(!exiting);
         scroll.setVisibility(session.secure() ? View.GONE : View.VISIBLE);
         if (!session.secure()) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -196,7 +196,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause() {
         active = false;
-        officialEditor = false;
+        reviewRule = null;
         cancelRead();
         session.pause();
         renderScreen();
@@ -229,7 +229,6 @@ public final class MainActivity extends Activity {
     private void signOut() {
         if (exiting) return;
         exiting = true;
-        officialEditor = false;
         reviewRule = null;
         session.exit();
         renderScreen();
@@ -244,7 +243,6 @@ public final class MainActivity extends Activity {
         });
     }
     private void fail(String message) {
-        officialEditor = false;
         reviewRule = null;
         cancelRead();
         session.error();
@@ -258,7 +256,6 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         if (!ready || !active || exiting) return;
-        officialEditor = false;
         cancelRead();
         session.begin();
         renderScreen();
@@ -334,7 +331,7 @@ public final class MainActivity extends Activity {
                     fail("Navegação bloqueada.");
                     return;
                 }
-                if (officialEditor) return;
+                reviewRule = null;
                 cancelRead();
                 session.begin();
                 renderScreen();
@@ -380,8 +377,8 @@ public final class MainActivity extends Activity {
                         if ("ambiguo".equals(type)) fail("Identificação ambígua. Tente atualizar.");
                         else {
                             JSONArray rows = result.getJSONArray("regras");
-                            show(rows);
-                            reportReview(rows);
+                            if (reviewRule == null) show(rows);
+                            else checkOperation(rows,token);
                         }
                         return;
                     }
@@ -395,75 +392,77 @@ public final class MainActivity extends Activity {
         });
     }
 
-    @Override public void onBackPressed() {
-        if (officialEditor) refresh();
-        else super.onBackPressed();
-    }
-
     private void onRuleToggle(JSONObject rule, boolean desired) {
-        if (!active || exiting || officialEditor || web == null || !wifi()
-                || session.screen != Session.Screen.CARDS || rule.optBoolean("duplicada")) return;
-        String name = rule.optString("nome");
-        String kind = rule.optString("tipo");
-        String state = rule.optString("estado");
-        if (!name.equals(Session.displayName(name)) || name.isEmpty() ||
-                (!"internet".equals(kind) && !"sites".equals(kind)) ||
-                !(desired ? "desligado" : "ligado").equals(state)) return;
-        JSONObject request = new JSONObject();
-        try {
-            request.put("nome",name);
-            request.put("tipo",kind);
-            request.put("esperado",state);
-        } catch (JSONException ignored) { return; }
-
-        cancelRead();
-        session.begin();
-        renderScreen();
-        status.setText("Abrindo a regra no painel…");
-        int token = epoch;
-        handler.postDelayed(() -> {
-            if (epoch == token && !officialEditor)
-                fail("Não consegui abrir a regra. Atualize antes de tentar de novo.");
-        },5000);
-        web.evaluateJavascript(reader+"(0,"+request.toString()+")", raw -> {
-            if (token != epoch || !active || web == null) return;
-            try {
-                if (!"editar".equals(new JSONObject(raw).optString("tipo"))) {
-                    refresh();
-                    Toast.makeText(this,"A regra não pôde ser confirmada. Atualizando a lista.",Toast.LENGTH_LONG).show();
-                    return;
-                }
-                reviewRule = request;
-                reviewDesired = desired;
-                officialEditor = true;
-                renderScreen();
-                status.setText("Confira a regra. Selecione " + (desired ? "Ligado" : "Desligado")
-                        + ", toque em Aplicar e depois em Conferir.");
-            } catch (JSONException | NullPointerException ignored) {
-                fail("Não consegui identificar a regra. Atualize a lista.");
-            }
-        });
+        if (!active || exiting || reviewRule != null || web == null || !wifi()
+                || session.screen != Session.Screen.CARDS || rule.optBoolean("duplicada")
+                || rule.optString("ref").isEmpty() || !"internet".equals(rule.optString("tipo"))
+                || !(desired ? "desligado" : "ligado").equals(rule.optString("estado"))) return;
+        reviewRule = rule;
+        sent = false;
+        refresh();
     }
 
-    private void reportReview(JSONArray rows) {
-        JSONObject pending = reviewRule;
-        reviewRule = null;
-        if (pending == null) return;
-        int matching = 0;
-        boolean desired = false;
-        for (int i = 0; i < rows.length(); i++) {
-            JSONObject row = rows.optJSONObject(i);
-            if (row != null && !row.optBoolean("duplicada")
-                    && pending.optString("nome").equals(row.optString("nome"))
-                    && pending.optString("tipo").equals(row.optString("tipo"))) {
-                matching++;
-                desired = (reviewDesired ? "ligado" : "desligado").equals(row.optString("estado"));
+    private void checkOperation(JSONArray rows, int token) throws JSONException {
+        JSONObject target = null;
+        for (int i=0;i<rows.length();i++) {
+            JSONObject candidate = rows.getJSONObject(i);
+            if (reviewRule.getString("ref").equals(candidate.optString("ref"))) {
+                if (target != null) { fail("Regra ambígua. Atualize."); return; }
+                target = candidate;
             }
         }
-        String text = matching == 1 && desired
-                ? "O painel mostra a regra " + (reviewDesired ? "ativa." : "inativa.")
-                : "O painel não confirmou o estado esperado.";
-        Toast.makeText(this,text,Toast.LENGTH_LONG).show();
+        String before = reviewRule.getString("estado");
+        String after = "ligado".equals(before) ? "desligado" : "ligado";
+        if (step!=3 || target==null || !wifi() ||
+                !(sent ? after : before).equals(target.optString("estado"))) {
+            fail("Regra ou estado não confirmado. Atualize para conferir.");
+            return;
+        }
+        if (sent) {
+            reviewRule = null;
+            show(rows);
+            Toast.makeText(this,"Gravado",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        status.setText("Conferindo a regra…");
+        handler.postDelayed(() -> {
+            if (epoch==token) fail("Sem confirmação. Atualize para consultar a regra.");
+        },12000);
+        runOnce(token,false);
+    }
+
+    // A escrita não faz parte do ciclo de consulta. Cada callback pertence a
+    // uma operação, cancelada ao pausar, navegar, sair ou perder a rede.
+    private void runOnce(int token, boolean apply) {
+        if (epoch!=token || reviewRule==null || !active || exiting || web==null || sent) return;
+        if (!wifi() || web.getProgress()!=100) {
+            fail("Painel indisponível. Atualize para conferir.");
+            return;
+        }
+        JSONObject request = new JSONObject();
+        try {
+            request.put("ref",reviewRule.getString("ref"));
+            request.put("esperado",reviewRule.getString("estado"));
+            request.put("fase",apply ? "aplicar" : "abrir");
+        } catch (JSONException e) { fail("Regra indisponível."); return; }
+        if (apply) {
+            sent = true;
+            status.setText("Aguardando confirmação…");
+        }
+        web.evaluateJavascript(reader+"(0,"+request+")", raw -> {
+            if (epoch!=token || !active || web==null || reviewRule==null) return;
+            String result;
+            try { result = new JSONObject(raw).optString("tipo"); }
+            catch (JSONException | NullPointerException e) { result = ""; }
+            if (!(apply ? "enviado" : "aberto").equals(result)) {
+                fail("Alteração não confirmada. Atualize para conferir.");
+                return;
+            }
+            if (!apply) handler.postDelayed(() -> runOnce(token,true),550);
+            else handler.postDelayed(() -> {
+                if (epoch==token && active && reviewRule!=null && sent) refresh();
+            },2500);
+        });
     }
 
     private int drawable(String key) {
@@ -537,7 +536,7 @@ public final class MainActivity extends Activity {
             boolean block = "internet".equals(kind), sites = "sites".equals(kind);
             boolean on = "ligado".equals(state), off = "desligado".equals(state);
             boolean duplicate = rule.getBoolean("duplicada");
-            boolean enabled = (block || sites) && !duplicate && (on || off) && name.equals(rawName);
+            boolean enabled = block && !rule.optString("ref").isEmpty() && !duplicate && (on || off) && name.equals(rawName);
             allBlocks &= block;
             if (i > 0) {
                 View divider = new View(this);
@@ -562,7 +561,7 @@ public final class MainActivity extends Activity {
                     + " de " + name + ": " + badgeText;
             if (duplicate) hint += ", nome repetido";
             if (!enabled) hint += ", somente leitura";
-            else hint += on ? ", abrir painel para desativar" : ", abrir painel para ativar";
+            else hint += on ? ", desativar" : ", ativar";
             Switch control = neonSwitch(on,enabled,hint);
             if (enabled) {
                 control.setOnCheckedChangeListener((button,desired) -> {
@@ -577,7 +576,7 @@ public final class MainActivity extends Activity {
         status.setText(count == 0 ? "Nenhuma regra cadastrada" :
                 count + (count == 1 ? " regra" : " regras") + (allBlocks ? " de bloqueio" : ""));
         if (count > 0) {
-            TextView note = label("O interruptor abre a regra no painel.\nO bloqueio segue os horários do roteador.",12,MUTED,false);
+            TextView note = label("Interruptores indisponíveis ficam somente para leitura.\nO bloqueio segue os horários do roteador.",12,MUTED,false);
             note.setPadding(dp(12),dp(10),dp(12),dp(10));
             note.setBackground(neonShape(PANEL,LINE,10));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
