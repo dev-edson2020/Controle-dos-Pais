@@ -7,6 +7,13 @@ public class SessionTest {
     }
     public static void main(String[] args) {
         Session s = new Session();
+        check(Session.retryRead(true,false,false,false,0) &&
+              !Session.retryRead(true,false,false,false,1), "lista vazia exige segunda consulta");
+        check(Session.retryRead(false,true,true,true,0) &&
+              Session.retryRead(false,true,true,true,1) &&
+              !Session.retryRead(false,true,true,true,2), "releitura limitada se o painel ainda mostra o estado anterior");
+        check(!Session.retryRead(false,true,false,true,0) &&
+              !Session.retryRead(false,true,true,false,0), "sem repetição antes do envio ou após confirmação");
         check("Liberar acesso".equals(Session.actionText("internet","ligado")) &&
               "Bloquear acesso".equals(Session.actionText("internet","desligado")), "acoes de internet");
         check("Desativar filtro".equals(Session.actionText("sites","ligado")) &&

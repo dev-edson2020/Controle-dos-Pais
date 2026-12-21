@@ -1,4 +1,4 @@
-(function ler(etapa, editar) {
+(function ler(etapa, editar, pendente) {
     if (location.origin !== 'http://192.168.1.1') return {tipo:'bloqueado'};
     const visivel = el => el.getClientRects().length > 0 &&
         getComputedStyle(el).visibility === 'visible';
@@ -37,6 +37,8 @@
             inicio.click();
             return {tipo:'passo', numero:-1};
         }
+        // O painel pode ignorar o primeiro clique enquanto conclui o Ajax.
+        // Só avançar quando a seção anterior tiver saído da tela.
         if (etapa === -1 && !painel && document.body.innerText.includes('Dispositivos WLAN'))
             return {tipo:'passo', numero:0};
         return {tipo:'aguarde'};
@@ -64,7 +66,11 @@
             return {nome, estado, tipo};
         });
         if (regras.includes(null)) return {tipo:'ambiguo'};
-        if (!regras.length && !painel.innerText.includes('Criar Novo Item')) return {tipo:'aguarde'};
+        if (!regras.length) {
+            // O título e "Criar Novo Item" aparecem antes das linhas. Não apagar
+            // referências de uma operação por causa desse quadro intermediário.
+            return painel.innerText.includes('Criar Novo Item') ? {tipo:'lista',regras:[]} : {tipo:'aguarde'};
+        }
         for (const regra of regras) {
             regra.duplicada = regras.some(r => r !== regra && r.nome === regra.nome);
         }
@@ -73,7 +79,7 @@
         const chave = Symbol.for('controlepais.referencias');
         if (!window[chave]) {
             let anteriores = new Map();
-            window[chave] = assinaturas => {
+            window[chave] = (assinaturas,pendente) => {
                 const atuais = new Map();
                 const refs = assinaturas.map(a => {
                     if (!a) return '';
@@ -82,6 +88,11 @@
                     atuais.set(a,ref);
                     return ref;
                 });
+                // Durante a montagem parcial, retenha a última identidade até
+                // a consulta terminar. Só as linhas atuais recebem referências.
+                if (pendente) for (const [a,ref] of anteriores) {
+                    if (ref===pendente) atuais.set(a,ref);
+                }
                 anteriores = atuais;
                 return refs;
             };
@@ -119,7 +130,7 @@
                 detalhes.filter(outro=>outro.vinculo===d.vinculo).length!==1 ||
                 regras[i].duplicada || regras[i].tipo!=='internet' || regras[i].estado==='incerto') return '';
             return d.assinatura;
-        }));
+        }),pendente);
         regras.forEach((r,i)=>{r.ref=refs[i]});
         if (editar) {
             const falha = {tipo:'mudou'};
@@ -132,6 +143,8 @@
                 if (!visivel(d.aplicar)) d.titulo.click();
                 return {tipo:'aberto'};
             }
+            if (editar.fase==='pronto')
+                return {tipo:visivel(d.aplicar) && !d.aplicar.disabled ? 'pronto' : 'aguarde'};
             if (editar.fase!=='aplicar' || !visivel(d.aplicar) || d.aplicar.disabled) return falha;
             const radio = estado => unica(linhas[i],estado==='ligado' ?
                 'input[type=radio][id^="Enable1:ParentCtrl:"]' : 'input[type=radio][id^="Enable0:ParentCtrl:"]');

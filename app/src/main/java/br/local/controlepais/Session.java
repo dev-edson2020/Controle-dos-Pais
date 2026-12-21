@@ -41,6 +41,12 @@ final class Session {
         screen = Screen.EXIT;
     }
     boolean secure() { return screen != Screen.CARDS; }
+    static boolean retryRead(boolean empty, boolean pending, boolean sent,
+                             boolean oldState, int attempts) {
+        if (attempts >= 2) return false;
+        if (empty) return pending || attempts == 0;
+        return pending && sent && oldState;
+    }
     static String actionText(String kind, String state) {
         boolean enabled = "ligado".equals(state);
         if (!enabled && !"desligado".equals(state)) return "Ação indisponível";

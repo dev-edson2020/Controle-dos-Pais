@@ -197,3 +197,29 @@ test('mudanças concorrentes, duplicações ou sessão inválida impedem Aplicar
     assert.deepEqual(f.saves,[]);
   }
 });
+test('leitura vazia ou parcial após Aplicar conserva o alvo sem repetir o envio',()=>{
+  const {doc,read,saves,req}=fixture();
+  assert.equal(read(0,req).tipo,'enviado');
+  const root=doc.querySelector('#ParentCtrl_container');
+  root.innerHTML='Criar Novo Item';
+  assert.equal(read(3,null,req.ref).regras.length,0);
+  root.innerHTML=form(1,'Outra','02');
+  assert.notEqual(read(3,null,req.ref).regras[0].ref,req.ref);
+  root.innerHTML+=form(5,'Alvo','01',true);
+  const result=read(3,null,req.ref).regras[1];
+  assert.equal(result.ref,req.ref);
+  assert.equal(result.estado,'ligado');
+  assert.equal(saves.length,1);
+});
+test('esperar pelo botão habilitado não dispara gravação',()=>{
+  const {doc,read,saves,req}=fixture();
+  const apply=doc.getElementById('Btn_apply_ParentCtrl:1');
+  apply.disabled=true;
+  const probe={...req,fase:'pronto'};
+  assert.equal(read(0,probe).tipo,'aguarde');
+  apply.disabled=false;
+  assert.equal(read(0,probe).tipo,'pronto');
+  assert.equal(saves.length,0);
+  assert.equal(read(0,req).tipo,'enviado');
+  assert.equal(saves.length,1);
+});
