@@ -12,13 +12,13 @@ Criar, renomear e excluir regras pelo app fica fora do escopo inicial. O app aco
 
 ## Estado atual
 
-Versão de teste 0.4.9. O interruptor Neon altera regras de bloqueio de internet pelo formulário oficial em segundo plano. Filtros de sites, vínculos repetidos e regras sem identificação segura permanecem somente para leitura. O app confirma a alteração após consultar a lista novamente. Se o painel demorar ou não confirmar a alteração, o app busca o estado novamente sem repetir o envio. A função Atualizar permanece como alternativa.
+Versão de teste 0.4.10. O interruptor Neon altera regras de bloqueio de internet pelo formulário oficial em segundo plano. Filtros de sites, vínculos repetidos e regras sem identificação segura permanecem somente para leitura. O app confirma a alteração após consultar a lista novamente. Se o painel demorar ou não confirmar a alteração, o app busca o estado novamente sem repetir o envio. A função Atualizar permanece como alternativa.
 
 Ao voltar ao app, a última lista confirmada fica visível, somente para consulta, até a releitura automática. Sem Wi-Fi, as chaves continuam desabilitadas. A consulta de versões públicas no GitHub é independente do painel; o aviso abre a página de downloads e não instala nada sozinho.
 
 ## Teste no Android
 
-Instale `build/Controle-dos-Pais-v0.4.9-teste.apk` em Android 9 ou superior. Use exclusivamente o Wi-Fi doméstico. O painel usa HTTP sem criptografia. Confira a rede antes de digitar a senha no formulário original. Não prossiga se aparecer um aviso de segurança.
+Instale `build/Controle-dos-Pais-v0.4.10-teste.apk` em Android 9 ou superior. Use exclusivamente o Wi-Fi doméstico. O painel usa HTTP sem criptografia. Confira a rede antes de digitar a senha no formulário original. Não prossiga se aparecer um aviso de segurança.
 
 Esta revisão mantém a WebView durante a exibição dos cards, ao minimizar e ao atualizar. A releitura passa por Inicio e aguarda a área de dispositivos WLAN antes de reabrir os controles parentais. Sair encerra a sessão local do app. O encerramento no servidor não foi verificado. O processo pode ser encerrado pelo Android em segundo plano.
 
@@ -34,7 +34,7 @@ Para executar os testes de DOM isolados, use `npm.cmd install --prefix .tools/te
 
 ## Limites da leitura
 
-O leitor interpreta a estrutura observada no F670L V9.0.11P3N10. O sufixo da linha só associa os controles daquela leitura. Cinco amostras iguais reduzem a chance de exibir dados durante o carregamento, mas não provam que a lista está completa. A lista vazia depende da presença de “Criar Novo Item”. A sessão expirada é detectada na próxima consulta. A limpeza dos cookies ocorre ao usar Sair ou Esquecer login. A criação da tela e o retorno ao app preservam a sessão disponível na WebView. A tela Neon mantém o formulário original da WebView, sem ler campos nem mudar como é enviado. Ao voltar ao app, preserva-se a sessão válida e a tela de login já aberta. Se o roteador encerrar a sessão ou o Android encerrar o processo, um novo login pode ser necessário. O app não tenta estender a sessão do firmware.
+O leitor interpreta a estrutura observada no F670L V9.0.11P3N10. O sufixo da linha só associa os controles daquela leitura. Cinco amostras iguais reduzem a chance de exibir dados durante o carregamento, mas não provam que a lista está completa. A lista vazia depende da presença de “Criar Novo Item”. A sessão expirada é detectada na próxima consulta. A limpeza dos cookies ocorre ao usar Sair ou Esquecer login. A criação da tela e o retorno ao app preservam a sessão disponível na WebView. A tela de entrada usa um único cartão com os campos originais do ZTE. O botão Formulário original remove o tema sem recarregar a página. O app não lê os campos nem muda como o formulário é enviado. Ao voltar ao app, preserva-se a sessão válida e a tela de login já aberta. Se o roteador encerrar a sessão ou o Android encerrar o processo, um novo login pode ser necessário. O app não tenta estender a sessão do firmware.
 
 - [Investigação do painel](docs/INVESTIGACAO-ZTE.md)
 - [Teste de gravação pelo Chrome](docs/VALIDACAO-ZTE.md)

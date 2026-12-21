@@ -28,7 +28,6 @@ public final class MainActivity extends Activity {
     private int readRetries;
     private boolean documentRetried, verifyAfterNavigation;
     private boolean returningWithSession;
-    private TextView loginTitle;
     private static final long RETURN_TIMEOUT = 12_000L;
     private static final long ROUTE_TIMEOUT = 1200L;
     private boolean waitingForWifi;
@@ -37,7 +36,10 @@ public final class MainActivity extends Activity {
     private boolean sent;
     private final Session session = new Session();
     private LinearLayout loginOptions;
-    private CheckBox remember;
+    private boolean rememberLogin, originalLogin;
+    private Button loginAppearance;
+    private LinearLayout tools;
+    private TextView routerSubtitle;
     private Button refreshButton, logout;
     private android.view.autofill.AutofillManager autofill;
     private ConnectivityManager network;
@@ -118,7 +120,11 @@ public final class MainActivity extends Activity {
         logout.setOnClickListener(v -> signOut());
         header.addView(logout);
         root.addView(header);
-        LinearLayout tools = row();
+        routerSubtitle = label("ZTE F670L  •  Wi-Fi de casa",13,TEAL,false);
+        routerSubtitle.setPadding(dp(43),dp(2),0,dp(5));
+        routerSubtitle.setVisibility(View.GONE);
+        root.addView(routerSubtitle);
+        tools = row();
         status = label("Preparando…",15,MUTED,false);
         status.setPadding(0,dp(8),dp(6),dp(8));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -148,41 +154,22 @@ public final class MainActivity extends Activity {
         version.setGravity(Gravity.CENTER);
         version.setPadding(0,dp(6),0,dp(8));
         autofill = getSystemService(android.view.autofill.AutofillManager.class);
-        loginOptions = new LinearLayout(this);
-        loginOptions.setOrientation(LinearLayout.VERTICAL);
-        loginOptions.setPadding(dp(16),dp(12),dp(16),dp(8));
-        loginOptions.setBackground(neonShape(PANEL,0xff28505d,16));
-        loginTitle = label("Entrar no roteador",21,INK,true);
-        loginOptions.addView(loginTitle);
-        TextView local = label("ZTE F670L  •  Wi-Fi de casa",13,TEAL,false);
-        local.setPadding(0,dp(3),0,dp(5));
-        loginOptions.addView(local);
-        remember = new CheckBox(this);
-        remember.setText("Usar preenchimento do Android");
-        remember.setTextColor(INK);
-        remember.setButtonTintList(android.content.res.ColorStateList.valueOf(TEAL));
-        remember.setChecked(getPreferences(0).getBoolean("autofill",false));
-        remember.setOnCheckedChangeListener((button, enabled) -> {
-            getPreferences(0).edit().putBoolean("autofill",enabled).apply();
-            configureAutofill();
-            if (!enabled && autofill != null) autofill.cancel();
-            if (enabled && (autofill == null || !autofill.isEnabled()))
-                Toast.makeText(this,"Ative o preenchimento automático nas configurações do Android.",Toast.LENGTH_LONG).show();
-        });
-        loginOptions.addView(remember);
-        loginOptions.addView(label("Use um gerenciador local. O app não guarda sua senha.",12,MUTED,false));
-        Button forget = action("Esquecer login",false);
-        forget.setOnClickListener(v -> {
-            remember.setChecked(false);
-            if (autofill != null) autofill.cancel();
-            Toast.makeText(this,"Preenchimento desativado. Exclua também a entrada no seu gerenciador de senhas.",Toast.LENGTH_LONG).show();
-            signOut();
-        });
-        loginOptions.addView(forget);
-        loginOptions.setVisibility(View.GONE);
-        root.addView(loginOptions);
+        rememberLogin = getPreferences(0).getBoolean("autofill",false);
         stage = new FrameLayout(this);
         root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
+        loginOptions = row();
+        loginOptions.setGravity(Gravity.CENTER);
+        Button options = action("Opções de login",false);
+        options.setOnClickListener(v -> showLoginOptions());
+        loginOptions.addView(options);
+        loginAppearance = action("Formulário original",false);
+        loginAppearance.setOnClickListener(v -> {
+            originalLogin = !originalLogin;
+            paintLogin();
+        });
+        loginOptions.addView(loginAppearance);
+        loginOptions.setVisibility(View.GONE);
+        root.addView(loginOptions);
         cards = new LinearLayout(this);
         cards.setOrientation(LinearLayout.VERTICAL);
         scroll = new ScrollView(this);
@@ -224,9 +211,53 @@ public final class MainActivity extends Activity {
         b.setBackground(rounded(0x00000000));
         return b;
     }
+    private void showLoginOptions() {
+        if (session.screen != Session.Screen.LOGIN) return;
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Opções de login")
+            .setMultiChoiceItems(new String[]{"Usar preenchimento do Android"},
+                    new boolean[]{rememberLogin},(dialog,which,enabled)-> {
+                        rememberLogin=enabled;
+                        getPreferences(0).edit().putBoolean("autofill",enabled).apply();
+                        configureAutofill();
+                        if (!enabled && autofill!=null) autofill.cancel();
+                        if (enabled && (autofill==null || !autofill.isEnabled()))
+                            Toast.makeText(this,"Ative um gerenciador local no preenchimento do Android.",Toast.LENGTH_LONG).show();
+                    })
+            .setPositiveButton("Fechar",null)
+            .setNeutralButton("Esquecer login",(dialog,which)->{
+                rememberLogin=false;
+                getPreferences(0).edit().putBoolean("autofill",false).apply();
+                if (autofill!=null) autofill.cancel();
+                Toast.makeText(this,"Remova também a entrada no seu gerenciador de senhas.",Toast.LENGTH_LONG).show();
+                signOut();
+            }).show();
+    }
+
+    private void paintLogin() {
+        if (web==null || session.screen != Session.Screen.LOGIN) return;
+        web.getSettings().setUseWideViewPort(originalLogin);
+        web.getSettings().setLoadWithOverviewMode(originalLogin);
+        loginAppearance.setText(originalLogin ? "Visual do app" : "Formulário original");
+        final int token=epoch;
+        web.evaluateJavascript(reader+"(0,null,null,"+(originalLogin?-1:1)+")",raw->{
+            if (epoch!=token || web==null || session.screen!=Session.Screen.LOGIN) return;
+            try {
+                if (!originalLogin && !new JSONObject(raw).optBoolean("tema")) {
+                    web.getSettings().setUseWideViewPort(true);
+                    web.getSettings().setLoadWithOverviewMode(true);
+                    loginAppearance.setVisibility(View.GONE);
+                } else loginAppearance.setVisibility(View.VISIBLE);
+            } catch (JSONException | NullPointerException ignored) {
+                web.getSettings().setUseWideViewPort(true);
+                web.getSettings().setLoadWithOverviewMode(true);
+            }
+        });
+    }
+
     private void configureAutofill() {
         if (web == null) return;
-        web.setImportantForAutofill(remember.isChecked() && session.screen == Session.Screen.LOGIN
+        web.setImportantForAutofill(rememberLogin && session.screen == Session.Screen.LOGIN
             ? View.IMPORTANT_FOR_AUTOFILL_YES : View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
     }
     private void renderScreen() {
@@ -237,8 +268,10 @@ public final class MainActivity extends Activity {
             configureAutofill();
         }
         loginOptions.setVisibility(form ? View.VISIBLE : View.GONE);
-        if (form) loginTitle.setText(session.expired ? "Entrar novamente" : "Entrar no roteador");
-        status.setVisibility(form ? View.GONE : View.VISIBLE);
+        routerSubtitle.setText(session.expired ? "Sessão encerrada pelo roteador • entre novamente" : "ZTE F670L  •  Wi-Fi de casa");
+        routerSubtitle.setVisibility(form ? View.VISIBLE : View.GONE);
+        tools.setVisibility(form ? View.GONE : View.VISIBLE);
+        logout.setVisibility(form ? View.GONE : View.VISIBLE);
         refreshButton.setVisibility(session.showRefresh() ? View.VISIBLE : View.GONE);
         logout.setEnabled(!exiting);
         scroll.setVisibility(session.showSnapshot() ? View.VISIBLE : View.GONE);
@@ -524,8 +557,10 @@ public final class MainActivity extends Activity {
                     step = 0;
                     status.setText(session.expired ? "O roteador solicitou novo login." : "Entrar no painel do roteador");
                     renderScreen();
-                    web.evaluateJavascript(reader+"(0,null,null,true)",null);
+                    paintLogin();
                 } else if (!login && session.screen == Session.Screen.LOGIN) {
+                    web.getSettings().setUseWideViewPort(true);
+                    web.getSettings().setLoadWithOverviewMode(true);
                     session.begin();
                     renderScreen();
                     progressAt = SystemClock.elapsedRealtime();

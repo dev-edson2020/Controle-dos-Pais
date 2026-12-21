@@ -12,35 +12,69 @@
     const painel = unica(document,'#ParentCtrl_container');
     const campoSenha = !painel ? unica(document,'input[type=password]') : null;
     const temaId = 'controlepais-neon-login';
+    const limparTema = () => {
+        const tema = document.getElementById(temaId);
+        if (tema) tema.remove();
+        for (const el of document.querySelectorAll('.controlepais-neon-form,.controlepais-enfeite')) {
+            el.classList.remove('controlepais-neon-form','controlepais-enfeite');
+        }
+    };
     if (campoSenha && !unica(document,'#LogOffLnk') && !unica(document,'#ParentCtrlBar')) {
         delete window[Symbol.for('controlepais.referencias')];
-        if (aplicarTema && !document.getElementById(temaId) && document.head) {
-            // Somente aparência. Não lemos valores, substituímos campos ou enviamos o formulário.
-            const form = campoSenha.closest('form');
-            if (form) form.classList.add('controlepais-neon-form');
+        if (aplicarTema === -1) limparTema();
+        if (aplicarTema > 0 && !document.getElementById(temaId) && document.head) {
+            // Os controles e o envio permanecem exatamente no lugar original no DOM.
+            const usuario = 'input[type=text],input[type=email],input:not([type])';
+            const enviar = 'button,input[type=submit],input[type=button]';
+            const seguro = el => el && unica(el,usuario) && unica(el,'input[type=password]')===campoSenha
+                && lista(el,enviar).length>=1 && !el.querySelector('iframe');
+            let cartao = campoSenha.closest('form');
+            if (!seguro(cartao)) {
+                cartao = campoSenha.parentElement;
+                for (let nivel=0; nivel<5 && cartao && cartao!==document.body && !seguro(cartao); nivel++)
+                    cartao = cartao.parentElement;
+                if (!cartao || cartao===document.body || cartao===document.documentElement || !seguro(cartao))
+                    return {tipo:'login',tema:false};
+            }
+            cartao.classList.add('controlepais-neon-form');
+            // Oculta apenas cabeçalhos/rodapés decorativos, nunca alertas ou controles.
+            for (const bloco of document.querySelectorAll('header,footer,#page_footer')) {
+                if (bloco.contains(cartao) || cartao.contains(bloco) ||
+                    bloco.querySelector('a,button,input,iframe,[role=alert],[aria-live]')) continue;
+                bloco.classList.add('controlepais-enfeite');
+            }
             const style = document.createElement('style');
             style.id = temaId;
             style.textContent = [
-                'html,body{background-color:#080f19!important}',
-                '.controlepais-neon-form{background-color:#151f2c!important;color:#edf8ff!important;border-radius:14px}',
-                '.controlepais-neon-form label{color:#edf8ff!important}',
-                '.controlepais-neon-form input:not([type]), .controlepais-neon-form input[type=text],',
-                '.controlepais-neon-form input[type=email], input[type=password]{',
-                'background:#101a26!important;color:#edf8ff!important;border:1px solid #407785!important;border-radius:8px!important}',
-                '.controlepais-neon-form button[type=submit],.controlepais-neon-form input[type=submit]',
-                '{background:#6de9eb!important;color:#09151e!important;border-radius:8px!important}',
+                'html,body{background:#080f19!important;color:#e8f3fa!important;color-scheme:dark}',
+                'body{margin:0!important;min-width:0!important}',
+                '.controlepais-enfeite{display:none!important}',
+                '.controlepais-neon-form{box-sizing:border-box!important;float:none!important;',
+                'width:calc(100% - 16px)!important;max-width:380px!important;min-width:0!important;',
+                'height:auto!important;margin:20px auto!important;padding:22px 18px!important;',
+                'background:#111e2c!important;color:#edf8ff!important;border:1px solid #2d475b!important;',
+                'border-radius:18px!important;box-shadow:0 10px 26px #0005;font-family:system-ui,sans-serif!important}',
+                '.controlepais-neon-form table,.controlepais-neon-form td{background-color:transparent!important}',
+                '.controlepais-neon-form table{max-width:100%!important;min-width:0!important}',
+                '.controlepais-neon-form label{color:#e8f3fa!important;font-size:14px!important}',
+                '.controlepais-neon-form input[type=text],.controlepais-neon-form input[type=email],',
+                '.controlepais-neon-form input:not([type]),.controlepais-neon-form input[type=password]{',
+                'box-sizing:border-box!important;max-width:100%!important;min-width:0!important;',
+                'min-height:42px!important;padding:8px 10px!important;background:#0a1521!important;',
+                'color:#edf8ff!important;border:1px solid #4d6c80!important;border-radius:9px!important;',
+                'font-size:16px!important}',
+                '.controlepais-neon-form button[type=submit],.controlepais-neon-form button:not([type]),',
+                '.controlepais-neon-form input[type=submit]{',
+                'background:#6de9eb!important;color:#09151e!important;border:0!important;',
+                'border-radius:10px!important;min-height:44px!important;padding:8px 15px!important;font-weight:700!important}',
                 '.controlepais-neon-form input:focus-visible,.controlepais-neon-form button:focus-visible',
                 '{outline:2px solid #6de9eb!important;outline-offset:2px}'
             ].join(' ');
             document.head.appendChild(style);
         }
-        return {tipo:'login'};
+        return {tipo:'login',tema:!!document.getElementById(temaId)};
     }
-    const tema = document.getElementById(temaId);
-    if (tema) {
-        tema.remove();
-        document.querySelectorAll('.controlepais-neon-form').forEach(el=>el.classList.remove('controlepais-neon-form'));
-    }
+    if (document.getElementById(temaId)) limparTema();
     if (campoSenha) return {tipo:'aguarde'};
     const rodape = document.querySelector('#page_footer');
     if (!rodape || !rodape.textContent.includes('F670L') ||

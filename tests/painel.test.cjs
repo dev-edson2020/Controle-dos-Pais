@@ -254,7 +254,10 @@ test('tema Neon preserva o formulário original e não toca na senha ou no envio
   Object.defineProperty(senha,'value',{get(){throw Error('senha não pode ser lida')},set(){throw Error('senha não pode ser alterada')}});
   assert.equal(read(0,null,null,true).tipo,'login');
   assert.ok(doc.getElementById('controlepais-neon-login'));
-  assert.equal(read(0,null,null,true).tipo,'login');
+  assert.equal(read(0,null,null,-1).tema,false);
+  assert.equal(doc.querySelector('form'),form);
+  assert.equal(read(0,null,null,1).tema,true);
+  assert.equal(read(0,null,null,1).tipo,'login');
   assert.equal(doc.querySelectorAll('#controlepais-neon-login').length,1);
   assert.equal(doc.querySelector('form'),form);
   assert.equal(form.getAttribute('action'),'/original');
@@ -273,4 +276,23 @@ test('tema não estiliza tela autenticada ou outra origem',()=>{
   outside.doc.body.innerHTML='<input type="password">';
   assert.equal(outside.read(0,null,null,true).tipo,'bloqueado');
   assert.equal(outside.doc.getElementById('controlepais-neon-login'),null);
+});
+
+
+test('cartão mantém alertas e só esconde elementos decorativos',()=>{
+  const {doc,read}=page();
+  doc.body.innerHTML='<header>Marca</header><footer><span role="alert">Confira seu login</span></footer>'+
+    '<div><input type="text"><input type="password"><input type="button" value="Entrar"></div>';
+  assert.equal(read(0,null,null,1).tema,true);
+  assert.ok(doc.querySelector('header').classList.contains('controlepais-enfeite'));
+  assert.ok(!doc.querySelector('footer').classList.contains('controlepais-enfeite'));
+  assert.equal(read(0,null,null,-1).tema,false);
+  assert.ok(!doc.querySelector('header').classList.contains('controlepais-enfeite'));
+});
+
+test('estrutura desconhecida continua com o acesso oficial sem alterações',()=>{
+  const {doc,read}=page();
+  doc.body.innerHTML='<div><input type="password"></div>';
+  assert.equal(read(0,null,null,1).tema,false);
+  assert.equal(doc.querySelector('.controlepais-neon-form'),null);
 });
