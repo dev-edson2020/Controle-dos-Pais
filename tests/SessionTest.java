@@ -25,6 +25,10 @@ public class SessionTest {
         s.form(true,true);
         s.form(true,true);
         check(s.form(true,true) && !s.expired && s.secure(), "login inicial protegido");
+        s.pause();
+        check(s.secure() && s.resumeForm() && s.screen==Session.Screen.LOGIN,
+              "retorno preserva formulário sem reiniciar autenticação");
+        check(!s.resumeForm(),"retomar formulário consome a transição");
         s.cards();
         check(s.authenticated && !s.secure(), "cards liberados");
         s.begin();
@@ -35,7 +39,7 @@ public class SessionTest {
         check(s.authenticated && !s.expired, "formulario transitorio nao expira");
         s.cards();
         s.pause();
-        check(s.secure() && s.authenticated,"segundo plano protegido");
+        check(s.secure() && s.authenticated && !s.resumeForm(),"segundo plano não inventa login");
         s.begin();
         check(s.freshRead && s.authenticated,"retorno exige releitura");
         check(s.showSnapshot() && !s.showRefresh(), "reconsulta mostra lista sem botão manual");

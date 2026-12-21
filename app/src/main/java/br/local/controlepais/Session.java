@@ -5,17 +5,27 @@ final class Session {
     Screen screen = Screen.LOADING;
     boolean authenticated, expired, freshRead;
     private int forms;
+    private boolean pausedForm;
 
     void begin() {
+        pausedForm = false;
         forms = 0;
         screen = Screen.LOADING;
         freshRead |= authenticated;
     }
     void pause() {
+        pausedForm = screen == Screen.LOGIN;
         forms = 0;
         screen = Screen.PAUSED;
     }
+    boolean resumeForm() {
+        if (screen != Screen.PAUSED || !pausedForm) return false;
+        pausedForm = false;
+        screen = Screen.LOGIN;
+        return true;
+    }
     void error() {
+        pausedForm = false;
         forms = 0;
         screen = Screen.ERROR;
     }
@@ -37,6 +47,7 @@ final class Session {
         screen = Screen.CARDS;
     }
     void exit() {
+        pausedForm = false;
         authenticated = freshRead = expired = false;
         screen = Screen.EXIT;
     }

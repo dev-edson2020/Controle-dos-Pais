@@ -27,6 +27,9 @@ public final class MainActivity extends Activity {
     private long deadline, progressAt;
     private int readRetries;
     private boolean documentRetried, verifyAfterNavigation;
+    private boolean returningWithSession;
+    private TextView loginTitle;
+    private static final long RETURN_TIMEOUT = 12_000L;
     private static final long ROUTE_TIMEOUT = 1200L;
     private boolean waitingForWifi;
     private boolean ready, active, retryDocument, exiting;
@@ -147,8 +150,17 @@ public final class MainActivity extends Activity {
         autofill = getSystemService(android.view.autofill.AutofillManager.class);
         loginOptions = new LinearLayout(this);
         loginOptions.setOrientation(LinearLayout.VERTICAL);
+        loginOptions.setPadding(dp(16),dp(12),dp(16),dp(8));
+        loginOptions.setBackground(neonShape(PANEL,0xff28505d,16));
+        loginTitle = label("Entrar no roteador",21,INK,true);
+        loginOptions.addView(loginTitle);
+        TextView local = label("ZTE F670L  •  Wi-Fi de casa",13,TEAL,false);
+        local.setPadding(0,dp(3),0,dp(5));
+        loginOptions.addView(local);
         remember = new CheckBox(this);
-        remember.setText("Lembrar login neste aparelho");
+        remember.setText("Usar preenchimento do Android");
+        remember.setTextColor(INK);
+        remember.setButtonTintList(android.content.res.ColorStateList.valueOf(TEAL));
         remember.setChecked(getPreferences(0).getBoolean("autofill",false));
         remember.setOnCheckedChangeListener((button, enabled) -> {
             getPreferences(0).edit().putBoolean("autofill",enabled).apply();
@@ -158,7 +170,7 @@ public final class MainActivity extends Activity {
                 Toast.makeText(this,"Ative o preenchimento automático nas configurações do Android.",Toast.LENGTH_LONG).show();
         });
         loginOptions.addView(remember);
-        loginOptions.addView(label("Opcional pelo gerenciador do Android. Use um provedor local. Você confirma o envio por HTTP no Wi-Fi de casa.",13,INK,false));
+        loginOptions.addView(label("Use um gerenciador local. O app não guarda sua senha.",12,MUTED,false));
         Button forget = action("Esquecer login",false);
         forget.setOnClickListener(v -> {
             remember.setChecked(false);
@@ -225,6 +237,8 @@ public final class MainActivity extends Activity {
             configureAutofill();
         }
         loginOptions.setVisibility(form ? View.VISIBLE : View.GONE);
+        if (form) loginTitle.setText(session.expired ? "Entrar novamente" : "Entrar no roteador");
+        status.setVisibility(form ? View.GONE : View.VISIBLE);
         refreshButton.setVisibility(session.showRefresh() ? View.VISIBLE : View.GONE);
         logout.setEnabled(!exiting);
         scroll.setVisibility(session.showSnapshot() ? View.VISIBLE : View.GONE);
@@ -277,8 +291,15 @@ public final class MainActivity extends Activity {
         active = true;
         if (web != null) web.onResume();
         if (ready && !exiting) {
-            // Reler em segundo plano sem apagar o último resultado confirmado.
-            refresh();
+            if (web != null && wifi() && session.resumeForm()) {
+                // Mantém a própria tela do ZTE enquanto o usuário consulta o gerenciador.
+                retryDocument = false;
+                renderScreen();
+                poll(epoch);
+            } else {
+                refresh();
+                returningWithSession = session.authenticated;
+            }
             checkForUpdate();
         }
     }
@@ -344,6 +365,7 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         if (!ready || !active || exiting) return;
+        returningWithSession = false;
         documentRetried = false;
         verifyAfterNavigation = false;
         startRead();
@@ -493,14 +515,16 @@ public final class MainActivity extends Activity {
                 JSONObject result = new JSONObject(raw);
                 String type = result.getString("tipo");
                 boolean login = "login".equals(type);
-                if (session.form(login,web.getProgress()==100)) {
+                if (session.screen != Session.Screen.LOGIN && session.form(login,web.getProgress()==100)) {
                     cards.removeAllViews();
+                    returningWithSession = false;
                     if (reviewRule != null && sent) verifyAfterNavigation = true;
                     reviewRule = null;
                     retryDocument = false;
                     step = 0;
-                    status.setText(session.expired ? "O painel solicitou novo login." : "Entrar no painel do roteador");
+                    status.setText(session.expired ? "O roteador solicitou novo login." : "Entrar no painel do roteador");
                     renderScreen();
+                    web.evaluateJavascript(reader+"(0,null,null,true)",null);
                 } else if (!login && session.screen == Session.Screen.LOGIN) {
                     session.begin();
                     renderScreen();
@@ -515,7 +539,8 @@ public final class MainActivity extends Activity {
                 if ("aguarde".equals(type) && session.screen != Session.Screen.LOGIN) {
                     long stalled = SystemClock.elapsedRealtime()-progressAt;
                     if (stalled > (step<0 ? ROUTE_TIMEOUT : 3500L) && readAgain(token)) return;
-                    if (stalled > 3500 && retryReadDocument()) return;
+                    if (stalled > (returningWithSession ? RETURN_TIMEOUT : 3500L) &&
+                            retryReadDocument()) return;
                 }
                 if ("lista".equals(type) || "ambiguo".equals(type)) {
                     samples = raw.equals(previous) ? samples+1 : 1;
@@ -704,6 +729,7 @@ public final class MainActivity extends Activity {
     private void show(JSONArray rows) throws JSONException {
         cancelRead();
         retryDocument = false;
+        returningWithSession = false;
         cards.removeAllViews();
         int count = rows.length();
         boolean allBlocks = true;

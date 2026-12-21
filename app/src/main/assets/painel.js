@@ -1,4 +1,4 @@
-(function ler(etapa, editar, pendente) {
+(function ler(etapa, editar, pendente, aplicarTema) {
     if (location.origin !== 'http://192.168.1.1') return {tipo:'bloqueado'};
     const visivel = el => el.getClientRects().length > 0 &&
         getComputedStyle(el).visibility === 'visible';
@@ -10,12 +10,38 @@
     // Só detecta a presença do formulário. Nunca consulta o conteúdo dos campos.
     const autenticado = document.getElementById('LogOffLnk');
     const painel = unica(document,'#ParentCtrl_container');
-    if (!painel && unica(document,'input[type=password]')) {
+    const campoSenha = !painel ? unica(document,'input[type=password]') : null;
+    const temaId = 'controlepais-neon-login';
+    if (campoSenha && !unica(document,'#LogOffLnk') && !unica(document,'#ParentCtrlBar')) {
         delete window[Symbol.for('controlepais.referencias')];
-        if (unica(document,'#LogOffLnk') || unica(document,'#ParentCtrlBar'))
-            return {tipo:'aguarde'};
+        if (aplicarTema && !document.getElementById(temaId) && document.head) {
+            // Somente aparência. Não lemos valores, substituímos campos ou enviamos o formulário.
+            const form = campoSenha.closest('form');
+            if (form) form.classList.add('controlepais-neon-form');
+            const style = document.createElement('style');
+            style.id = temaId;
+            style.textContent = [
+                'html,body{background-color:#080f19!important}',
+                '.controlepais-neon-form{background-color:#151f2c!important;color:#edf8ff!important;border-radius:14px}',
+                '.controlepais-neon-form label{color:#edf8ff!important}',
+                '.controlepais-neon-form input:not([type]), .controlepais-neon-form input[type=text],',
+                '.controlepais-neon-form input[type=email], input[type=password]{',
+                'background:#101a26!important;color:#edf8ff!important;border:1px solid #407785!important;border-radius:8px!important}',
+                '.controlepais-neon-form button[type=submit],.controlepais-neon-form input[type=submit]',
+                '{background:#6de9eb!important;color:#09151e!important;border-radius:8px!important}',
+                '.controlepais-neon-form input:focus-visible,.controlepais-neon-form button:focus-visible',
+                '{outline:2px solid #6de9eb!important;outline-offset:2px}'
+            ].join(' ');
+            document.head.appendChild(style);
+        }
         return {tipo:'login'};
     }
+    const tema = document.getElementById(temaId);
+    if (tema) {
+        tema.remove();
+        document.querySelectorAll('.controlepais-neon-form').forEach(el=>el.classList.remove('controlepais-neon-form'));
+    }
+    if (campoSenha) return {tipo:'aguarde'};
     const rodape = document.querySelector('#page_footer');
     if (!rodape || !rodape.textContent.includes('F670L') ||
         !rodape.textContent.includes('V9.0.11P3N10')) return {tipo:'aguarde'};

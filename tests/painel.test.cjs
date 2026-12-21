@@ -244,3 +244,33 @@ test('releitura não aceita tela home enquanto lista antiga está visível',()=>
   doc.getElementById('ParentCtrl_container').hidden=true;
   assert.equal(read(-1).numero,0);
 });
+
+test('tema Neon preserva o formulário original e não toca na senha ou no envio',()=>{
+  const {doc,read}=page();
+  doc.body.innerHTML='<form method="post" action="/original"><input name="usuario" type="text"><input type="password"><button type="submit">Entrar</button></form>';
+  const form=doc.querySelector('form'), senha=form.querySelector('input[type=password]');
+  let submissions=0;
+  form.addEventListener('submit',()=>submissions++);
+  Object.defineProperty(senha,'value',{get(){throw Error('senha não pode ser lida')},set(){throw Error('senha não pode ser alterada')}});
+  assert.equal(read(0,null,null,true).tipo,'login');
+  assert.ok(doc.getElementById('controlepais-neon-login'));
+  assert.equal(read(0,null,null,true).tipo,'login');
+  assert.equal(doc.querySelectorAll('#controlepais-neon-login').length,1);
+  assert.equal(doc.querySelector('form'),form);
+  assert.equal(form.getAttribute('action'),'/original');
+  assert.equal(submissions,0);
+  form.remove();
+  read(0);
+  assert.equal(doc.getElementById('controlepais-neon-login'),null);
+});
+
+test('tema não estiliza tela autenticada ou outra origem',()=>{
+  const {doc,read}=page();
+  doc.body.innerHTML='<input type="password"><button id="LogOffLnk">Sair</button>';
+  assert.equal(read(0,null,null,true).tipo,'aguarde');
+  assert.equal(doc.getElementById('controlepais-neon-login'),null);
+  const outside=page('https://example.invalid/');
+  outside.doc.body.innerHTML='<input type="password">';
+  assert.equal(outside.read(0,null,null,true).tipo,'bloqueado');
+  assert.equal(outside.doc.getElementById('controlepais-neon-login'),null);
+});
