@@ -16,7 +16,11 @@ Etapa 4A. Aplicativo Android nativo em Java com WebView para o painel original e
 
 ## Teste no Android
 
-Instale `build/Controle-dos-Pais-4A-teste.apk` em Android 9 ou superior. Use exclusivamente o Wi-Fi doméstico. O painel usa HTTP sem criptografia. Confira a rede antes de digitar a senha no formulário original. Não prossiga se aparecer um aviso de segurança.
+Instale `build/Controle-dos-Pais-4A-0.4.2-teste.apk` em Android 9 ou superior. Use exclusivamente o Wi-Fi doméstico. O painel usa HTTP sem criptografia. Confira a rede antes de digitar a senha no formulário original. Não prossiga se aparecer um aviso de segurança.
+
+Esta revisão mantém a WebView durante a exibição dos cards, ao minimizar e ao atualizar. A releitura passa por Inicio e aguarda a área de dispositivos WLAN antes de reabrir os controles parentais. Sair encerra a sessão local do app. O encerramento no servidor não foi verificado. O processo pode ser encerrado pelo Android em segundo plano.
+
+Lembrar login neste aparelho habilita o preenchimento automático do Android no formulário original. Apenas a preferência é salva pelo app. A compatibilidade com HTTP local e a política de sincronização dependem do gerenciador escolhido. Mantenha a opção desligada se não puder confirmar o uso de um provedor exclusivamente local. Esquecer login desativa a opção e encerra a sessão local. Para apagar uma senha já salva no gerenciador, remova a entrada nele.
 
 Compare nomes, contagem e estados com o painel oficial ao entrar, tocar em Atualizar e voltar do segundo plano. Em seguida, teste sem Wi-Fi e reconecte para atualizar. Registre apenas o resultado e a versão do Android. Não envie senhas ou capturas.
 
@@ -24,11 +28,11 @@ Compare nomes, contagem e estados com o painel oficial ao entrar, tocar em Atual
 
 No PowerShell, execute `./build-test.ps1`. O script usa JDK 17, Android Platform 35 e Build Tools 35.0.0. Para outras instalações, passe os caminhos em `-Jdk`, `-Platform` (android.jar) e `-Tools`. A chave local de depuração serve exclusivamente para testes. O build verificado usa as ferramentas do SDK diretamente. A configuração Gradle alternativa não foi validada.
 
-Para executar os testes de DOM isolados, use `npm.cmd install --prefix .tools/tests --ignore-scripts jsdom@28.1.0` e `node --test tests/painel.test.cjs`. As páginas fictícias ficam fora do APK.
+Para executar os testes de DOM isolados, use `npm.cmd install --prefix .tools/tests --ignore-scripts jsdom@28.1.0` e `node --test tests/painel.test.cjs`. As páginas fictícias ficam fora do APK. Para testar a lógica de sessão com JDK 17, execute `javac -d build/session app/src/main/java/br/local/controlepais/Session.java tests/SessionTest.java` e `java -cp build/session br.local.controlepais.SessionTest`.
 
 ## Limites da leitura
 
-O leitor interpreta a estrutura observada no F670L V9.0.11P3N10. O sufixo da linha só associa os controles daquela leitura. Cinco amostras iguais reduzem a chance de exibir dados durante o carregamento, mas não provam que a lista está completa. A lista vazia depende da presença de “Criar Novo Item”. A sessão expirada é detectada na próxima consulta. O app solicita a limpeza dos cookies ao iniciar e ao finalizar normalmente. A persistência interna da WebView em caso de encerramento abrupto não foi verificada.
+O leitor interpreta a estrutura observada no F670L V9.0.11P3N10. O sufixo da linha só associa os controles daquela leitura. Cinco amostras iguais reduzem a chance de exibir dados durante o carregamento, mas não provam que a lista está completa. A lista vazia depende da presença de “Criar Novo Item”. A sessão expirada é detectada na próxima consulta. A limpeza dos cookies ocorre ao usar Sair ou Esquecer login. A criação da tela e o retorno ao app preservam a sessão disponível na WebView. A persistência interna da WebView em caso de encerramento abrupto não foi verificada.
 
 - [Investigação do painel](docs/INVESTIGACAO-ZTE.md)
 - [Teste de gravação pelo Chrome](docs/VALIDACAO-ZTE.md)
@@ -37,3 +41,4 @@ O leitor interpreta a estrutura observada no F670L V9.0.11P3N10. O sufixo da lin
 - [Plano, riscos e decisões pendentes](docs/PLANO.md)
 - [Testes e restauração](docs/TESTES.md)
 - [Orientações para agentes](AGENTS.md)
+

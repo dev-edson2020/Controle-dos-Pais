@@ -1,6 +1,18 @@
 # Roteiro de testes
 
-Todos os casos estão pendentes. Os códigos remetem aos [critérios de aceitação](REQUISITOS.md).
+Os códigos remetem aos [critérios de aceitação](REQUISITOS.md).
+
+## Revisão 4A 0.4.1
+
+Na máquina de desenvolvimento passaram 10 testes com DOM simulado e 13 verificações Java de sessão e privacidade. A verificação de assinatura e alinhamento passou. O certificado coincide com o da 0.4.0. A revisão visual foi feita com nomes fictícios em uma prévia separada. Os testes de política de captura não exercitam o sistema de janelas do Android.
+
+No S10, sem alterar regras, ainda é necessário verificar os casos abaixo.
+
+1. Instalar sobre a 4A anterior. Abrir o login no Wi-Fi de casa. Confirmar o bloqueio de captura antes de digitar qualquer dado. Se optar pelo preenchimento local, verificar que o envio continua manual.
+2. Conferir nomes, selos e contagem. Testar captura apenas nos cards, sem compartilhar o resultado. Atualizar e minimizar por um intervalo curto. Voltar e verificar a releitura sem novo pedido de login com sessão válida.
+3. Desconectar o Wi-Fi, atualizar e confirmar o aviso sem cards antigos. Reconectar, atualizar e comparar com o painel.
+4. Aguardar expiração real e atualizar. Verificar o retorno ao formulário protegido sem recarga repetida. Confirmar Sair e Esquecer login, inclusive a preferência desmarcada após esquecer.
+5. Anotar apenas sintomas, versão do Android e etapa. Não encaminhar credenciais ou capturas. O efeito físico do bloqueio no S10 continua pendente e está fora desta revisão de leitura.
 
 ## Testes automatizados com simulação
 

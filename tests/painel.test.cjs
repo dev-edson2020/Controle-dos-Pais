@@ -62,3 +62,43 @@ test('navegação oficial sem clicar em aplicar',()=>{
   read(3);
   assert.deepEqual(hits,['','internet','parentCtrl']);
 });
+test('a atualização ignora cards antigos até sair e voltar pelo menu',()=>{
+  const {doc,read,render}=page();
+  render(row(1,'Antiga',false,true));
+  doc.body.insertAdjacentHTML('afterbegin','<button id="LogOffLnk"></button><button aria-label="Abrir Menu"></button><a id="homePage" hidden></a>');
+  const home=doc.querySelector('#homePage');
+  doc.querySelector('[aria-label]').onclick=()=>home.hidden=false;
+  let clicks=0;
+  home.onclick=()=>clicks++;
+  assert.equal(read(-3).numero,-2);
+  assert.equal(read(-2).numero,-1);
+  assert.equal(clicks,1);
+  assert.equal(read(-1).tipo,'aguarde');
+  doc.getElementById('ParentCtrl_container').remove();
+  doc.body.append('Dispositivos WLAN');
+  assert.equal(read(-1).numero,0);
+});
+test('login durante atualização e transição com sinais conflitantes',()=>{
+  const {doc,read}=page();
+  doc.body.innerHTML='<input type="password"><button id="LogOffLnk"></button>';
+  assert.equal(read(-3).tipo,'aguarde');
+  doc.querySelector('button').remove();
+  assert.equal(read(-3).tipo,'login');
+});
+test('classifica a ação individual sem interpretar filtro como bloqueio',()=>{
+  const {render}=page();
+  const mode=(id,t)=>'<select hidden id="FilterMode:'+id+'"><option selected>'+t+'</option></select>';
+  const html=[0,1,2,3,4].map(i=>row(i,'Nome '+i,true,false)).join('')+
+    mode(2,'URL Lista Branca')+mode(1,'URL Lista Negra')+mode(0,'Banir Acesso à Internet')+
+    mode(4,'Banir Acesso à Internet')+mode(4,'URL Lista Negra');
+  assert.deepEqual(Array.from(render(html).regras,r=>r.tipo),['internet','sites','sites','desconhecido','desconhecido']);
+});
+test('campo de senha secundário não invalida painel autenticado',()=>{
+  const {render}=page();
+  assert.equal(render(row(1,'Exemplo',false,true)+'<input type="password">').tipo,'lista');
+});
+test('menu móvel pode ocultar Sair sem expirar durante atualização',()=>{
+  const {doc,read}=page();
+  doc.body.insertAdjacentHTML('beforeend','<button id="LogOffLnk" hidden></button><a id="homePage"></a>');
+  assert.equal(read(-3).numero,-1);
+});

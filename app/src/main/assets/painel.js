@@ -8,12 +8,38 @@
         return itens.length === 1 ? itens[0] : null;
     };
     // Só detecta a presença do formulário. Nunca consulta o conteúdo dos campos.
-    if (unica(document,'input[type=password]')) return {tipo:'login'};
+    const autenticado = document.getElementById('LogOffLnk');
+    const painel = unica(document,'#ParentCtrl_container');
+    if (!painel && unica(document,'input[type=password]')) {
+        if (unica(document,'#LogOffLnk') || unica(document,'#ParentCtrlBar'))
+            return {tipo:'aguarde'};
+        return {tipo:'login'};
+    }
     const rodape = document.querySelector('#page_footer');
     if (!rodape || !rodape.textContent.includes('F670L') ||
         !rodape.textContent.includes('V9.0.11P3N10')) return {tipo:'aguarde'};
 
-    const painel = unica(document,'#ParentCtrl_container');
+    // Retorno ou atualização: abandonar a lista antiga pelo menu, sem recarregar a raiz.
+    if (etapa < 0) {
+        if (!autenticado) return {tipo:'aguarde'};
+        const inicio = unica(document,'#homePage');
+        const abrir = unica(document,'[aria-label="Abrir Menu"],[title="Abrir Menu"]');
+        if (etapa === -3 && inicio) {
+            inicio.click();
+            return {tipo:'passo', numero:-1};
+        }
+        if (etapa === -3 && abrir) {
+            abrir.click();
+            return {tipo:'passo', numero:-2};
+        }
+        if (etapa === -2 && inicio) {
+            inicio.click();
+            return {tipo:'passo', numero:-1};
+        }
+        if (etapa === -1 && !painel && document.body.innerText.includes('Dispositivos WLAN'))
+            return {tipo:'passo', numero:0};
+        return {tipo:'aguarde'};
+    }
     if (painel && unica(document,'#ParentCtrlBar')) {
         const linhas = lista(painel,'[id^="topLine_ParentCtrl:"]');
         const ids = new Set();
@@ -28,7 +54,13 @@
             const sim = opcao(1), nao = opcao(0);
             const estado = sim && nao && sim.checked !== nao.checked ?
                 (sim.checked ? 'ligado' : 'desligado') : 'incerto';
-            return {nome, estado};
+            // Ação pode estar no detalhe recolhido. Não inferir pelo nome ou posição.
+            const modos = painel.querySelectorAll('select[id="FilterMode:'+n+'"]');
+            const selecionada = modos.length === 1 && modos[0].selectedOptions.length === 1
+                ? modos[0].selectedOptions[0].textContent.trim() : '';
+            const tipo = selecionada === 'Banir Acesso à Internet' ? 'internet' :
+                ['URL Lista Negra','URL Lista Branca'].includes(selecionada) ? 'sites' : 'desconhecido';
+            return {nome, estado, tipo};
         });
         if (regras.includes(null)) return {tipo:'ambiguo'};
         if (!regras.length && !painel.innerText.includes('Criar Novo Item')) return {tipo:'aguarde'};
