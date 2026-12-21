@@ -1,4 +1,4 @@
-(function ler(etapa) {
+(function ler(etapa, editar) {
     if (location.origin !== 'http://192.168.1.1') return {tipo:'bloqueado'};
     const visivel = el => el.getClientRects().length > 0 &&
         getComputedStyle(el).visibility === 'visible';
@@ -67,8 +67,28 @@
         for (const regra of regras) {
             regra.duplicada = regras.some(r => r !== regra && r.nome === regra.nome);
         }
+        if (editar) {
+            if (!autenticado) return {tipo:'mudou'};
+            // Abre os detalhes oficiais para conferência humana. O botão Aplicar
+            // e as opções do firmware continuam sob controle do usuário.
+            const alvo = regras.filter(r => r.nome === editar.nome);
+            if (!['ligado','desligado'].includes(editar.esperado) ||
+                alvo.length !== 1 || alvo[0].duplicada ||
+                alvo[0].tipo !== editar.tipo || alvo[0].estado !== editar.esperado ||
+                !['internet','sites'].includes(alvo[0].tipo))
+                return {tipo:'mudou'};
+            const linha = linhas[regras.indexOf(alvo[0])];
+            const titulo = unica(linha,'[id^="instName_ParentCtrl:"]');
+            const n = linha.id.slice('topLine_ParentCtrl:'.length);
+            if (!titulo || !titulo.isConnected) return {tipo:'mudou'};
+            const modo = painel.querySelectorAll('select[id="FilterMode:'+n+'"]');
+            if (modo.length !== 1) return {tipo:'mudou'};
+            if (!visivel(modo[0])) titulo.click();
+            return {tipo:'editar'};
+        }
         return {tipo:'lista', regras};
     }
+    if (editar) return {tipo:'mudou'};
     // Apenas ações de navegação observadas no painel. Não clicar nos controles de regras.
     if (!document.getElementById('LogOffLnk')) return {tipo:'aguarde'};
     const alvo = unica(document,'#parentCtrl');

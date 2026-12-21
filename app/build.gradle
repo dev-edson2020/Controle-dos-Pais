@@ -7,8 +7,8 @@ android {
         applicationId 'br.local.controlepais.teste'
         minSdk 28
         targetSdk 35
-        versionCode 3
-        versionName '0.4.2-leitura'
+        versionCode 4
+        versionName '0.4.3'
     }
     buildTypes { debug { debuggable false } }
 }

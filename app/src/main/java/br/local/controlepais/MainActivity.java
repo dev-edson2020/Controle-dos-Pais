@@ -14,7 +14,8 @@ import java.nio.charset.StandardCharsets;
 
 public final class MainActivity extends Activity {
     private static final String HOME = "http://192.168.1.1/";
-    private static final int INK = 0xfffafbff, TEAL = 0xff86e5ed, MUTED = 0xffbac2cc;
+    private static final int INK = 0xfff4f8fb, TEAL = 0xff6de9eb, MUTED = 0xffaebed1;
+    private static final int BG=0xff050d11, PANEL=0xff0d191e, LINE=0xff21414a;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView status;
     private LinearLayout cards;
@@ -24,7 +25,9 @@ public final class MainActivity extends Activity {
     private String reader, previous;
     private int step, epoch, samples;
     private long deadline;
-    private boolean ready, active, retryDocument, exiting;
+    private boolean ready, active, retryDocument, exiting, officialEditor;
+    private JSONObject reviewRule;
+    private boolean reviewDesired;
     private final Session session = new Session();
     private LinearLayout loginOptions;
     private CheckBox remember;
@@ -59,7 +62,7 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xff080f19);
+        root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,i) -> {
             v.setPadding(dp(14), dp(12)+i.getSystemWindowInsetTop(), dp(14), i.getSystemWindowInsetBottom());
             return i;
@@ -68,7 +71,7 @@ public final class MainActivity extends Activity {
         ImageView icon = new ImageView(this);
         icon.setImageResource(getResources().getIdentifier("wifi_guard","drawable",getPackageName()));
         header.addView(icon,dp(35),dp(35));
-        TextView title = label("Controle dos Pais",22,INK,true);
+        TextView title = label("Controle dos Pais",19,INK,true);
         title.setPadding(dp(8),0,0,0);
         header.addView(title,weight());
         logout = action("Sair",false);
@@ -76,7 +79,7 @@ public final class MainActivity extends Activity {
         header.addView(logout);
         root.addView(header);
         LinearLayout tools = row();
-        status = label("Preparando…",16,MUTED,false);
+        status = label("Preparando…",13,MUTED,false);
         status.setPadding(0,dp(8),dp(6),dp(8));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         tools.addView(status,weight());
@@ -87,7 +90,7 @@ public final class MainActivity extends Activity {
         tools.addView(refreshButton);
         tools.setPadding(0,dp(6),0,dp(14));
         root.addView(tools);
-        TextView version = label("0.4.2  ·  Ações desabilitadas nesta versão",12,MUTED,false);
+        TextView version = label("0.4.3  ·  Teste",12,MUTED,false);
         version.setGravity(Gravity.CENTER);
         version.setPadding(0,dp(6),0,dp(8));
         autofill = getSystemService(android.view.autofill.AutofillManager.class);
@@ -167,12 +170,13 @@ public final class MainActivity extends Activity {
         boolean form = session.screen == Session.Screen.LOGIN;
         if (session.secure()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (web != null) {
-            web.setVisibility(form ? View.VISIBLE : View.INVISIBLE);
+            web.setVisibility(form || officialEditor ? View.VISIBLE : View.INVISIBLE);
             configureAutofill();
         }
         loginOptions.setVisibility(form ? View.VISIBLE : View.GONE);
         refreshButton.setVisibility(form ? View.GONE : View.VISIBLE);
-        refreshButton.setEnabled(session.screen == Session.Screen.CARDS || session.screen == Session.Screen.ERROR);
+        refreshButton.setText(officialEditor ? "Conferir" : "Atualizar");
+        refreshButton.setEnabled(officialEditor || session.screen == Session.Screen.CARDS || session.screen == Session.Screen.ERROR);
         logout.setEnabled(!exiting);
         scroll.setVisibility(session.secure() ? View.GONE : View.VISIBLE);
         if (!session.secure()) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -192,6 +196,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause() {
         active = false;
+        officialEditor = false;
         cancelRead();
         session.pause();
         renderScreen();
@@ -224,6 +229,8 @@ public final class MainActivity extends Activity {
     private void signOut() {
         if (exiting) return;
         exiting = true;
+        officialEditor = false;
+        reviewRule = null;
         session.exit();
         renderScreen();
         status.setText("Encerrando sessão…");
@@ -237,6 +244,8 @@ public final class MainActivity extends Activity {
         });
     }
     private void fail(String message) {
+        officialEditor = false;
+        reviewRule = null;
         cancelRead();
         session.error();
         renderScreen();
@@ -249,6 +258,7 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         if (!ready || !active || exiting) return;
+        officialEditor = false;
         cancelRead();
         session.begin();
         renderScreen();
@@ -324,6 +334,7 @@ public final class MainActivity extends Activity {
                     fail("Navegação bloqueada.");
                     return;
                 }
+                if (officialEditor) return;
                 cancelRead();
                 session.begin();
                 renderScreen();
@@ -352,6 +363,7 @@ public final class MainActivity extends Activity {
                 if (session.form("login".equals(type),web.getProgress()==100)) {
                     retryDocument = false;
                     step = 0;
+                    reviewRule = null;
                     status.setText(session.expired ? "O painel solicitou novo login." : "Entrar no painel do roteador");
                     renderScreen();
                 } else if (!"login".equals(type) && session.screen == Session.Screen.LOGIN) {
@@ -366,7 +378,11 @@ public final class MainActivity extends Activity {
                     previous = raw;
                     if (samples >= 5) {
                         if ("ambiguo".equals(type)) fail("Identificação ambígua. Tente atualizar.");
-                        else show(result.getJSONArray("regras"));
+                        else {
+                            JSONArray rows = result.getJSONArray("regras");
+                            show(rows);
+                            reportReview(rows);
+                        }
                         return;
                     }
                 } else { samples=0; previous=null; }
@@ -379,22 +395,128 @@ public final class MainActivity extends Activity {
         });
     }
 
+    @Override public void onBackPressed() {
+        if (officialEditor) refresh();
+        else super.onBackPressed();
+    }
+
+    private void onRuleToggle(JSONObject rule, boolean desired) {
+        if (!active || exiting || officialEditor || web == null || !wifi()
+                || session.screen != Session.Screen.CARDS || rule.optBoolean("duplicada")) return;
+        String name = rule.optString("nome");
+        String kind = rule.optString("tipo");
+        String state = rule.optString("estado");
+        if (!name.equals(Session.displayName(name)) || name.isEmpty() ||
+                (!"internet".equals(kind) && !"sites".equals(kind)) ||
+                !(desired ? "desligado" : "ligado").equals(state)) return;
+        JSONObject request = new JSONObject();
+        try {
+            request.put("nome",name);
+            request.put("tipo",kind);
+            request.put("esperado",state);
+        } catch (JSONException ignored) { return; }
+
+        cancelRead();
+        session.begin();
+        renderScreen();
+        status.setText("Abrindo a regra no painel…");
+        int token = epoch;
+        handler.postDelayed(() -> {
+            if (epoch == token && !officialEditor)
+                fail("Não consegui abrir a regra. Atualize antes de tentar de novo.");
+        },5000);
+        web.evaluateJavascript(reader+"(0,"+request.toString()+")", raw -> {
+            if (token != epoch || !active || web == null) return;
+            try {
+                if (!"editar".equals(new JSONObject(raw).optString("tipo"))) {
+                    refresh();
+                    Toast.makeText(this,"A regra não pôde ser confirmada. Atualizando a lista.",Toast.LENGTH_LONG).show();
+                    return;
+                }
+                reviewRule = request;
+                reviewDesired = desired;
+                officialEditor = true;
+                renderScreen();
+                status.setText("Confira a regra. Selecione " + (desired ? "Ligado" : "Desligado")
+                        + ", toque em Aplicar e depois em Conferir.");
+            } catch (JSONException | NullPointerException ignored) {
+                fail("Não consegui identificar a regra. Atualize a lista.");
+            }
+        });
+    }
+
+    private void reportReview(JSONArray rows) {
+        JSONObject pending = reviewRule;
+        reviewRule = null;
+        if (pending == null) return;
+        int matching = 0;
+        boolean desired = false;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row != null && !row.optBoolean("duplicada")
+                    && pending.optString("nome").equals(row.optString("nome"))
+                    && pending.optString("tipo").equals(row.optString("tipo"))) {
+                matching++;
+                desired = (reviewDesired ? "ligado" : "desligado").equals(row.optString("estado"));
+            }
+        }
+        String text = matching == 1 && desired
+                ? "O painel mostra a regra " + (reviewDesired ? "ativa." : "inativa.")
+                : "O painel não confirmou o estado esperado.";
+        Toast.makeText(this,text,Toast.LENGTH_LONG).show();
+    }
+
     private int drawable(String key) {
         return getResources().getIdentifier(key,"drawable",getPackageName());
     }
 
+    private GradientDrawable neonShape(int fill, int stroke, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(radius));
+        if (stroke != 0) shape.setStroke(dp(1),stroke);
+        return shape;
+    }
+
     private ImageView deviceIcon(String name) {
-        String text = name.toLowerCase(java.util.Locale.ROOT);
-        String key = text.contains("tablet") || text.contains("ipad") ? "tablet" :
-            text.contains("notebook") || text.contains("laptop") ? "laptop" :
-            text.contains("celular") || text.contains("phone") ? "mobile" : "device";
-        ImageView image = new ImageView(this);
-        image.setImageResource(drawable(key));
-        GradientDrawable circle = rounded(0xff2a3039);
-        circle.setShape(GradientDrawable.OVAL);
-        image.setBackground(circle);
-        image.setPadding(dp(11),dp(11),dp(11),dp(11));
-        return image;
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        String key = n.contains("tablet") || n.contains("ipad") ? "tablet" :
+            n.contains("notebook") || n.contains("laptop") ? "laptop" :
+            n.contains("celular") || n.contains("phone") ? "mobile" : "device";
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(drawable(key));
+        icon.setColorFilter(TEAL);
+        icon.setBackground(neonShape(BG,0,8));
+        icon.setPadding(dp(6),dp(6),dp(6),dp(6));
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return icon;
+    }
+
+    private Switch neonSwitch(boolean on, boolean enabled, String description) {
+        int color = enabled ? (on ? 0xffff647d : 0xff36efb6) : 0xff7c8d97;
+        int fill = !enabled ? 0xff19252b : on ? 0xff3a1527 : 0xff10332c;
+        GradientDrawable track = neonShape(fill,color,13);
+        track.setSize(dp(52),dp(26));
+        GradientDrawable knob = neonShape(color,0,9);
+        knob.setSize(dp(18),dp(18));
+        GradientDrawable padding = neonShape(0,0,0);
+        padding.setSize(dp(26),dp(26));
+        android.graphics.drawable.LayerDrawable thumb = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{padding,knob});
+        thumb.setLayerInset(1,dp(4),dp(4),dp(4),dp(4));
+        Switch control = new Switch(this);
+        control.setShowText(false);
+        control.setSplitTrack(false);
+        control.setSwitchMinWidth(dp(52));
+        control.setThumbDrawable(thumb);
+        control.setTrackDrawable(track);
+        control.setThumbTintList(null);
+        control.setTrackTintList(null);
+        control.setPadding(0,0,0,0);
+        control.setChecked(on);
+        control.setEnabled(enabled);
+        control.setContentDescription(description);
+        return control;
     }
 
     private void show(JSONArray rows) throws JSONException {
@@ -403,59 +525,64 @@ public final class MainActivity extends Activity {
         int count = rows.length();
         boolean allBlocks = true;
         scroll.scrollTo(0,0);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(10),0,dp(10),0);
+        panel.setBackground(neonShape(PANEL,LINE,14));
+        if (count > 0) cards.addView(panel,new LinearLayout.LayoutParams(-1,-2));
         for (int i=0;i<count;i++) {
             JSONObject rule = rows.getJSONObject(i);
-            String name = Session.displayName(rule.getString("nome"));
-            String kind = rule.getString("tipo");
+            String rawName = rule.getString("nome"), name = Session.displayName(rawName);
+            String kind = rule.getString("tipo"), state = rule.getString("estado");
             boolean block = "internet".equals(kind), sites = "sites".equals(kind);
-            allBlocks &= block;
-            String state = rule.getString("estado");
             boolean on = "ligado".equals(state), off = "desligado".equals(state);
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(17),dp(17),dp(17),dp(15));
-            card.setBackground(rounded(0xff161e29));
+            boolean duplicate = rule.getBoolean("duplicada");
+            boolean enabled = (block || sites) && !duplicate && (on || off) && name.equals(rawName);
+            allBlocks &= block;
+            if (i > 0) {
+                View divider = new View(this);
+                divider.setBackgroundColor(LINE);
+                panel.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+            }
             LinearLayout line = row();
-            line.addView(deviceIcon(name),dp(54),dp(54));
-            LinearLayout text = new LinearLayout(this);
-            text.setOrientation(LinearLayout.VERTICAL);
-            text.setPadding(dp(13),0,0,0);
-            text.addView(label(name,19,INK,true));
-            String badgeText = block ? "Bloqueio" : sites ? "Filtro de sites" : "Regra";
-            if (!on && !off) badgeText = "Estado indeterminado";
-            else if (!sites && !block) badgeText += on ? " ligada" : " desligada";
-            else badgeText += on ? " ativo" : " desativado";
-            TextView badge = label("●  "+badgeText,13,on ? 0xffff9096 : off ? 0xff97e9aa : MUTED,false);
-            badge.setBackground(rounded(on ? 0xff40242c : off ? 0xff16362b : 0xff29303a));
-            badge.setPadding(dp(8),dp(3),dp(8),dp(3));
-            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-2,-2);
-            size.topMargin = dp(6);
-            text.addView(badge,size);
-            if (rule.getBoolean("duplicada")) text.addView(label("Nome repetido",13,MUTED,false));
-            line.addView(text,weight());
-            card.addView(line);
-            String actionText = Session.actionText(kind,state);
-            Button control = action(actionText,false);
-            control.setEnabled(false);
-            control.setStateListAnimator(null);
-            control.setTextColor(0xffc5cbd2);
-            control.setBackground(rounded(0xff282f39));
-            control.setContentDescription(actionText + ", desabilitado nesta versão");
-            LinearLayout.LayoutParams buttonSize = new LinearLayout.LayoutParams(-1,-2);
-            buttonSize.topMargin = dp(14);
-            card.addView(control,buttonSize);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
-            params.bottomMargin = dp(14);
-            cards.addView(card,params);
+            line.setMinimumHeight(dp(58));
+            line.addView(deviceIcon(name),dp(30),dp(30));
+            TextView title = label(name,14,INK,true);
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            title.setPadding(dp(8),0,dp(4),0);
+            line.addView(title,weight());
+            String badgeText = on || off ? (sites ? (on ? "Filtro ativo" : "Filtro inativo") :
+                    on ? "Ativa" : "Inativa") : "Incerta";
+            TextView badge = label("●  "+badgeText,11,on ? 0xffffafba : off ? 0xffa4eac7 : MUTED,true);
+            badge.setSingleLine(true);
+            badge.setPadding(0,0,dp(7),0);
+            line.addView(badge);
+            String hint = (block ? "Regra de bloqueio" : sites ? "Filtro de sites" : "Regra")
+                    + " de " + name + ": " + badgeText;
+            if (duplicate) hint += ", nome repetido";
+            if (!enabled) hint += ", somente leitura";
+            else hint += on ? ", abrir painel para desativar" : ", abrir painel para ativar";
+            Switch control = neonSwitch(on,enabled,hint);
+            if (enabled) {
+                control.setOnCheckedChangeListener((button,desired) -> {
+                    if (desired == on) return;
+                    button.setChecked(on);
+                    onRuleToggle(rule,desired);
+                });
+            }
+            line.addView(control,new LinearLayout.LayoutParams(-2,dp(48)));
+            panel.addView(line,new LinearLayout.LayoutParams(-1,-2));
         }
-        status.setText(count==0 ? "Nenhuma regra cadastrada" :
-            count + (count==1 ? " regra" : " regras") + (allBlocks ? " de bloqueio" : ""));
-        if (count>0) {
-            TextView note = label("O bloqueio segue os horários do roteador.",14,MUTED,false);
-            note.setCompoundDrawablesWithIntrinsicBounds(drawable("clock_outline"),0,0,0);
-            note.setCompoundDrawablePadding(dp(9));
-            note.setPadding(dp(8),dp(4),0,dp(10));
-            cards.addView(note);
+        status.setText(count == 0 ? "Nenhuma regra cadastrada" :
+                count + (count == 1 ? " regra" : " regras") + (allBlocks ? " de bloqueio" : ""));
+        if (count > 0) {
+            TextView note = label("O interruptor abre a regra no painel.\nO bloqueio segue os horários do roteador.",12,MUTED,false);
+            note.setPadding(dp(12),dp(10),dp(12),dp(10));
+            note.setBackground(neonShape(PANEL,LINE,10));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
+            params.topMargin=dp(12);
+            cards.addView(note,params);
         }
         session.cards();
         renderScreen();

@@ -15,7 +15,7 @@ New-Item -ItemType Directory -Force "$out/classes" | Out-Null
 $manifest = (Get-Content "$src/AndroidManifest.xml" -Raw).Replace('<manifest ', '<manifest package="br.local.controlepais.teste" ')
 $manifest | Set-Content "$out/AndroidManifest.xml" -Encoding utf8
 Invoke-BuildTool "$Tools/aapt2.exe" compile --dir "$src/res" -o "$out/resources.zip"
-Invoke-BuildTool "$Tools/aapt2.exe" link -o "$out/base.apk" -I $Platform --manifest "$out/AndroidManifest.xml" -A "$src/assets" --min-sdk-version 28 --target-sdk-version 35 --version-code 3 --version-name 0.4.2-leitura "$out/resources.zip"
+Invoke-BuildTool "$Tools/aapt2.exe" link -o "$out/base.apk" -I $Platform --manifest "$out/AndroidManifest.xml" -A "$src/assets" --min-sdk-version 28 --target-sdk-version 35 --version-code 4 --version-name 0.4.3 "$out/resources.zip"
 Invoke-BuildTool "$Jdk/bin/javac.exe" -encoding UTF-8 -source 8 -target 8 -bootclasspath $Platform -classpath "$Tools/core-lambda-stubs.jar" -d "$out/classes" "$src/java/br/local/controlepais/MainActivity.java" "$src/java/br/local/controlepais/Session.java"
 Invoke-BuildTool "$Jdk/bin/jar.exe" cf "$out/classes.jar" -C "$out/classes" .
 Invoke-BuildTool "$Jdk/bin/java.exe" -cp "$Tools/lib/d8.jar" com.android.tools.r8.D8 --lib $Platform --min-api 28 --output $out "$out/classes.jar"
@@ -30,6 +30,6 @@ Invoke-BuildTool "$Jdk/bin/java.exe" -jar "$Tools/lib/apksigner.jar" sign --ks $
 Invoke-BuildTool "$Jdk/bin/java.exe" -jar "$Tools/lib/apksigner.jar" verify --verbose $apk
 Invoke-BuildTool "$Tools/zipalign.exe" -c 4 $apk
 Invoke-BuildTool "$Tools/aapt2.exe" dump badging $apk
-Copy-Item $apk build/Controle-dos-Pais-4A-0.4.2-teste.apk -Force
+Copy-Item $apk build/Controle-dos-Pais-v0.4.3-teste.apk -Force
 
 

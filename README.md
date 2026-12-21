@@ -12,11 +12,11 @@ Criar, renomear e excluir regras pelo app fica fora do escopo inicial. O app aco
 
 ## Estado atual
 
-Etapa 4A. Aplicativo Android nativo em Java com WebView para o painel original e cards de leitura. O APK de teste não contém ações para gravar regras. A gravação observada no Chrome e o efeito do bloqueio no S10 são verificações distintas. A entrega final continua pendente.
+Versão de teste 0.4.3: lista Neon compacta com um interruptor por regra. O interruptor abre os detalhes no painel original. Confira o aparelho e o horário, selecione Ligado ou Desligado, toque em Aplicar no painel e depois em Conferir no app. Nenhum comando é enviado automaticamente. Regras ambíguas ficam somente leitura. A gravação observada no Chrome e o efeito do bloqueio no S10 são verificações distintas. A entrega final continua pendente.
 
 ## Teste no Android
 
-Instale `build/Controle-dos-Pais-4A-0.4.2-teste.apk` em Android 9 ou superior. Use exclusivamente o Wi-Fi doméstico. O painel usa HTTP sem criptografia. Confira a rede antes de digitar a senha no formulário original. Não prossiga se aparecer um aviso de segurança.
+Instale `build/Controle-dos-Pais-v0.4.3-teste.apk` em Android 9 ou superior. Use exclusivamente o Wi-Fi doméstico. O painel usa HTTP sem criptografia. Confira a rede antes de digitar a senha no formulário original. Não prossiga se aparecer um aviso de segurança.
 
 Esta revisão mantém a WebView durante a exibição dos cards, ao minimizar e ao atualizar. A releitura passa por Inicio e aguarda a área de dispositivos WLAN antes de reabrir os controles parentais. Sair encerra a sessão local do app. O encerramento no servidor não foi verificado. O processo pode ser encerrado pelo Android em segundo plano.
 

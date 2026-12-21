@@ -102,3 +102,38 @@ test('menu móvel pode ocultar Sair sem expirar durante atualização',()=>{
   doc.body.insertAdjacentHTML('beforeend','<button id="LogOffLnk" hidden></button><a id="homePage"></a>');
   assert.equal(read(-3).numero,-1);
 });
+
+const editorMode = id => '<select hidden id="FilterMode:'+id+'"><option selected>Banir Acesso à Internet</option></select>';
+const editorRequest = {nome:'Alvo',tipo:'internet',esperado:'desligado'};
+function editorPage(html) {
+  const f = page();
+  f.render(html);
+  f.doc.body.insertAdjacentHTML('afterbegin','<button id="LogOffLnk" hidden></button>');
+  return f;
+}
+test('edição abre somente os detalhes oficiais do alvo sem marcar rádio nem aplicar',()=>{
+  const {doc,read} = editorPage(row(2,'Outro',false,true) + row(9,'Alvo',false,true) +
+    editorMode(9) + '<button id="apply">Aplicar</button>');
+  const clicks = [];
+  doc.addEventListener('click',e=>clicks.push(e.target.id));
+  assert.equal(read(0,editorRequest).tipo,'editar');
+  assert.deepEqual(clicks,['instName_ParentCtrl:9']);
+  assert.equal(doc.getElementById('Enable0:ParentCtrl:9').checked,true);
+});
+test('não abre edição se regra sumir, duplicar, trocar estado ou perder ação',()=>{
+  for (const html of [
+    row(9,'Outro',false,true)+editorMode(9),
+    row(9,'Alvo',false,true)+row(10,'Alvo',false,true)+editorMode(9),
+    row(9,'Alvo',true,false)+editorMode(9),
+    row(9,'Alvo',false,true)
+  ]) {
+    const {doc,read}=editorPage(html);
+    doc.addEventListener('click',()=> assert.fail('clique inesperado'));
+    assert.equal(read(0,editorRequest).tipo,'mudou');
+  }
+});
+test('edição exige sessão autenticada',()=>{
+  const {read,render}=page();
+  render(row(9,'Alvo',false,true)+editorMode(9));
+  assert.equal(read(0,editorRequest).tipo,'mudou');
+});

@@ -1,5 +1,8 @@
 name: Publicar APK de teste
 on:
+  push:
+    branches: [main]
+    paths: ['app/build.gradle']
   workflow_dispatch:
     inputs:
       publicar:
@@ -53,7 +56,7 @@ jobs:
           "$tools/zipalign" -f 4 "$out/base.apk" "$out/aligned.apk"
           printf 'APK_TOOLS=%s\nAPK_DIR=%s\nAPK_TAG=%s\nAPK_CODE=%s\nAPK_VERSION=%s\n' "$tools" "$out" "$tag" "$code" "$version" >> "$GITHUB_ENV"
       - name: Assinar com a chave original e verificar
-        if: inputs.publicar
+        if: github.event_name == 'push' || inputs.publicar
         env:
           APK_KEYSTORE_BASE64: ${{ secrets.APK_KEYSTORE_BASE64 }}
           APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
@@ -82,7 +85,7 @@ jobs:
           grep -F "package: name='br.local.controlepais.teste' versionCode='$APK_CODE' versionName='$APK_VERSION'" <<< "$badging"
           sha256sum "$apk" | sed "s|$APK_DIR/||" > "$apk.sha256"
       - name: Publicar pré-release sem sobrescrever versões
-        if: inputs.publicar
+        if: github.event_name == 'push' || inputs.publicar
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
