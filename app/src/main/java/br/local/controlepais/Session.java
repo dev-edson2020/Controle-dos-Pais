@@ -1,7 +1,7 @@
 package br.local.controlepais;
 
 final class Session {
-    enum Screen { LOADING, LOGIN, CARDS, ERROR, PAUSED, EXIT }
+    enum Screen { LOADING, LOGIN, CARDS, ERROR, OFFLINE, PAUSED, EXIT }
     Screen screen = Screen.LOADING;
     boolean authenticated, expired, freshRead;
     private int forms;
@@ -40,6 +40,12 @@ final class Session {
         authenticated = freshRead = expired = false;
         screen = Screen.EXIT;
     }
+    void offline() { screen = Screen.OFFLINE; }
+    boolean showSnapshot() {
+        return authenticated && (screen==Screen.CARDS || screen==Screen.LOADING ||
+                screen==Screen.OFFLINE || screen==Screen.ERROR);
+    }
+    boolean showRefresh() { return screen == Screen.ERROR; }
     boolean secure() { return screen != Screen.CARDS; }
     static boolean retryRead(boolean empty, boolean pending, boolean sent,
                              boolean oldState, int attempts) {

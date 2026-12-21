@@ -38,21 +38,46 @@ public final class MainActivity extends Activity {
     private Button refreshButton, logout;
     private android.view.autofill.AutofillManager autofill;
     private ConnectivityManager network;
+    private Button updateNotice;
+    private String newVersion;
+    private long lastVersionCheck = -1;
     private final ConnectivityManager.NetworkCallback watch = new ConnectivityManager.NetworkCallback() {
+        @Override public void onAvailable(Network n) { runOnUiThread(() -> networkChanged()); }
         @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities caps) {
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) runOnUiThread(() -> {
-                if (waitingForWifi && active && !exiting && ready && wifi()) refresh();
-            });
+            runOnUiThread(() -> networkChanged());
         }
-        @Override public void onLost(Network n) {
-            runOnUiThread(() -> {
-                if (active && !exiting && !wifi()) {
-                    waitingForWifi = true;
-                    fail("Aguardando o Wi-Fi de casa…");
-                }
-            });
-        }
+        @Override public void onLost(Network n) { runOnUiThread(() -> networkChanged()); }
     };
+
+    private void networkChanged() {
+        if (!ready || !active || exiting) return;
+        if (wifi()) {
+            if (waitingForWifi) refresh();
+        } else if (!waitingForWifi) {
+            waitForWifi();
+        }
+    }
+
+    private void waitForWifi() {
+        waitingForWifi = true;
+        reviewRule = null;
+        cancelRead();
+        session.begin();
+        status.setText(session.authenticated ? "Conferindo conexão…" : "Conectando…");
+        renderScreen();
+        // Ao desbloquear a tela o Android pode demorar para informar a rede padrão.
+        int token = epoch;
+        handler.postDelayed(() -> {
+            if (epoch != token || !active || !waitingForWifi) return;
+            if (wifi()) refresh();
+            else {
+                session.offline();
+                status.setText(session.authenticated
+                        ? "Sem Wi-Fi • mostrando o último estado" : "Conecte-se ao Wi-Fi de casa");
+                renderScreen();
+            }
+        },1500);
+    }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private TextView label(String value, int size, int color, boolean bold) {
@@ -105,7 +130,18 @@ public final class MainActivity extends Activity {
         tools.addView(refreshButton);
         tools.setPadding(0,dp(4),0,dp(12));
         root.addView(tools);
-        TextView version = label("0.4.7  ·  Teste",12,MUTED,false);
+        updateNotice = action("Nova versão disponível",true);
+        updateNotice.setVisibility(View.GONE);
+        updateNotice.setOnClickListener(v -> {
+            try {
+                startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        Uri.parse("https://controle-dos-pais.vercel.app/")));
+            } catch (android.content.ActivityNotFoundException e) {
+                Toast.makeText(this,"Abra controle-dos-pais.vercel.app no navegador.",Toast.LENGTH_LONG).show();
+            }
+        });
+        root.addView(updateNotice);
+        TextView version = label(installedVersion()+"  ·  Teste",12,MUTED,false);
         version.setGravity(Gravity.CENTER);
         version.setPadding(0,dp(6),0,dp(8));
         autofill = getSystemService(android.view.autofill.AutofillManager.class);
@@ -189,17 +225,49 @@ public final class MainActivity extends Activity {
             configureAutofill();
         }
         loginOptions.setVisibility(form ? View.VISIBLE : View.GONE);
-        refreshButton.setVisibility(form ? View.GONE : View.VISIBLE);
-        refreshButton.setText("Atualizar");
-        refreshButton.setEnabled(session.screen == Session.Screen.CARDS || session.screen == Session.Screen.ERROR);
+        refreshButton.setVisibility(session.showRefresh() ? View.VISIBLE : View.GONE);
         logout.setEnabled(!exiting);
-        boolean busy = reviewRule != null && session.screen == Session.Screen.LOADING;
-        scroll.setVisibility(!session.secure() || busy ? View.VISIBLE : View.GONE);
-        scroll.setAlpha(busy ? 0.65f : 1f);
-        scroll.setImportantForAccessibility(busy
-                ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        scroll.setVisibility(session.showSnapshot() ? View.VISIBLE : View.GONE);
+        boolean current = active && session.screen == Session.Screen.CARDS && wifi();
+        scroll.setAlpha(current ? 1f : 0.65f);
+        updateSwitches(cards,current);
+        renderUpdate();
         if (!session.secure()) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
+    private void updateSwitches(View view, boolean current) {
+        if (view instanceof Switch) view.setEnabled(current && Boolean.TRUE.equals(view.getTag()));
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)view;
+            for (int i=0;i<group.getChildCount();i++) updateSwitches(group.getChildAt(i),current);
+        }
+    }
+
+    private String installedVersion() {
+        try { return getPackageManager().getPackageInfo(getPackageName(),0).versionName; }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { return ""; }
+    }
+
+    private void renderUpdate() {
+        boolean visible = active && newVersion != null && session.screen != Session.Screen.LOGIN;
+        if (visible) updateNotice.setText("Atualização "+newVersion+" disponível");
+        updateNotice.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    private void checkForUpdate() {
+        long now = SystemClock.elapsedRealtime();
+        if (lastVersionCheck>=0 && now-lastVersionCheck<15*60_000L) return;
+        lastVersionCheck = now;
+        String installed = installedVersion();
+        new Thread(() -> {
+            String version = UpdateNotice.check(installed);
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                newVersion = version;
+                renderUpdate();
+            });
+        },"checagem-versao").start();
+    }
+
     private boolean wifi() {
         NetworkCapabilities cap = network.getNetworkCapabilities(network.getActiveNetwork());
         return cap != null && cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
@@ -209,7 +277,9 @@ public final class MainActivity extends Activity {
         active = true;
         if (web != null) web.onResume();
         if (ready && !exiting) {
+            // Reler em segundo plano sem apagar o último resultado confirmado.
             refresh();
+            checkForUpdate();
         }
     }
     @Override protected void onPause() {
@@ -232,7 +302,6 @@ public final class MainActivity extends Activity {
         handler.removeCallbacksAndMessages(null);
         previous = null;
         samples = step = 0;
-        if (reviewRule == null) cards.removeAllViews();
     }
     private void destroyPanel() {
         cancelRead();
@@ -249,6 +318,7 @@ public final class MainActivity extends Activity {
         exiting = true;
         reviewRule = null;
         session.exit();
+        cards.removeAllViews();
         renderScreen();
         status.setText("Encerrando sessão…");
         if (autofill != null) autofill.cancel();
@@ -265,7 +335,7 @@ public final class MainActivity extends Activity {
         cancelRead();
         session.error();
         renderScreen();
-        status.setText(message);
+        status.setText(session.authenticated ? message+" Último estado exibido." : message);
     }
     private static boolean allowed(Uri url) {
         return url != null && "http".equals(url.getScheme())
@@ -285,12 +355,12 @@ public final class MainActivity extends Activity {
         progressAt = SystemClock.elapsedRealtime();
         session.begin();
         renderScreen();
-        waitingForWifi = !wifi();
-        if (waitingForWifi) {
-            fail("Aguardando o Wi-Fi de casa…");
+        if (!wifi()) {
+            waitForWifi();
             return;
         }
-        status.setText(reviewRule == null ? "Carregando regras…" :
+        waitingForWifi = false;
+        status.setText(reviewRule == null ? (session.authenticated ? "Atualizando regras…" : "Carregando regras…") :
                 sent ? "Confirmando alteração…" : "Conferindo regra…");
         deadline = SystemClock.elapsedRealtime()+30000;
         if (web == null || retryDocument) {
@@ -338,7 +408,12 @@ public final class MainActivity extends Activity {
                     java.util.Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError err) {
-                if (v == web && r.isForMainFrame()) {
+                if (v == web && r.isForMainFrame() && active && !exiting) {
+                    if (!wifi()) {
+                        retryDocument = true;
+                        if (!waitingForWifi) waitForWifi();
+                        return;
+                    }
                     if (!retryReadDocument()) {
                         retryDocument = true;
                         fail("Painel indisponível. Confira o Wi-Fi e atualize.");
@@ -346,14 +421,14 @@ public final class MainActivity extends Activity {
                 }
             }
             @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse res) {
-                if (v != web || !r.isForMainFrame()) return;
+                if (v != web || !r.isForMainFrame() || !active || exiting || waitingForWifi) return;
                 retryDocument = true;
                 int code = res.getStatusCode();
                 fail(code==401 || code==403 ? "Acesso recusado. Atualize para consultar o painel." :
                     "O painel não respondeu corretamente. Atualize.");
             }
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
-                if (v != web || !active || exiting) return;
+                if (v != web || !active || exiting || waitingForWifi) return;
                 retryDocument = false;
                 if (!allowed(Uri.parse(url))) {
                     v.stopLoading();
@@ -400,6 +475,7 @@ public final class MainActivity extends Activity {
 
     private void poll(int token) {
         if (token != epoch || !active || web == null) return;
+        if (!wifi()) { waitForWifi(); return; }
         if (session.screen != Session.Screen.LOGIN && SystemClock.elapsedRealtime()>deadline) {
             if (reviewRule != null) recoverToggle();
             else if (!retryReadDocument()) fail("Leitura incompleta. Confira a conexão e tente novamente.");
@@ -412,11 +488,13 @@ public final class MainActivity extends Activity {
         String ref = reviewRule==null ? "null" : JSONObject.quote(reviewRule.optString("ref"));
         web.evaluateJavascript(reader+"("+step+",null,"+ref+")", raw -> {
             if (token != epoch || !active || web == null) return;
+            if (!wifi()) { waitForWifi(); return; }
             try {
                 JSONObject result = new JSONObject(raw);
                 String type = result.getString("tipo");
                 boolean login = "login".equals(type);
                 if (session.form(login,web.getProgress()==100)) {
+                    cards.removeAllViews();
                     if (reviewRule != null && sent) verifyAfterNavigation = true;
                     reviewRule = null;
                     retryDocument = false;
@@ -494,8 +572,7 @@ public final class MainActivity extends Activity {
                 target==null || before.equals(target.optString("estado")),readRetries)
                 && readAgain(token)) return;
         if (!wifi()) {
-            waitingForWifi = true;
-            fail("Aguardando o Wi-Fi de casa…");
+            waitForWifi();
             return;
         }
         if (step!=3 || target==null ||
@@ -627,6 +704,7 @@ public final class MainActivity extends Activity {
     private void show(JSONArray rows) throws JSONException {
         cancelRead();
         retryDocument = false;
+        cards.removeAllViews();
         int count = rows.length();
         boolean allBlocks = true;
         scroll.scrollTo(0,0);
@@ -658,6 +736,7 @@ public final class MainActivity extends Activity {
             if (!enabled) hint += ", somente leitura";
             else hint += on ? ", desativar" : ", ativar";
             Switch control = neonSwitch(on,enabled,hint);
+            control.setTag(enabled);
             if (enabled) {
                 control.setOnCheckedChangeListener((button,desired) -> {
                     if (desired == on) return;
