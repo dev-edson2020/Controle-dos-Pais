@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><TargetFramework>net48</TargetFramework><UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion><PlatformTarget>x64</PlatformTarget><Prefer32Bit>false</Prefer32Bit>
+    <AssemblyName>ControleDosPais</AssemblyName><RootNamespace>ControleDosPais</RootNamespace>
+    <Version>0.1.0</Version><Company>Edson Meira</Company><Product>Controle dos Pais</Product>
+    <ApplicationIcon>..\artifacts\controle.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3650.58" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Web.Extensions"/>
+    <EmbeddedResource Include="../../app/src/main/assets/painel.js" LogicalName="ControleDosPais.painel.js"/>
+  </ItemGroup>
+</Project>

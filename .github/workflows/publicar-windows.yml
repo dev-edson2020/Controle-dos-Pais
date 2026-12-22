@@ -1,0 +1,78 @@
+name: Publicar instalador Windows
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/src/ControleDosPais.csproj']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publicar-desktop-controle-dos-pais
+  cancel-in-progress: false
+jobs:
+  windows:
+    if: github.repository == 'dev-edson2020/Controle-dos-Pais' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Testar leitor e integração simulada
+        shell: pwsh
+        run: |
+          node --version
+          npm install --prefix .tools/tests --ignore-scripts jsdom@28.1.0
+          if ($LASTEXITCODE -ne 0) { throw "Dependências dos testes" }
+          node --test tests/painel.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw "Testes do leitor" }
+          dotnet build desktop/tests/EngineTests.csproj -c Release -o desktop/artifacts/engine-tests
+          if ($LASTEXITCODE -ne 0) { throw "Compilação dos testes" }
+          & desktop/artifacts/engine-tests/EngineTests.exe
+          if ($LASTEXITCODE -ne 0) { throw "Testes do fluxo Windows" }
+      - name: Compilar aplicação e gerar instalador
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & desktop/installer/MakeIcon.ps1
+          dotnet build desktop/src/ControleDosPais.csproj -c Release -o desktop/artifacts/publish
+          if ($LASTEXITCODE -ne 0) { throw "Compilação Windows" }
+          $runtime = Join-Path $PWD 'desktop/artifacts/MicrosoftEdgeWebview2Setup.exe'
+          Invoke-WebRequest -UseBasicParsing 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $runtime
+          $sig = Get-AuthenticodeSignature $runtime
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw "Assinatura do runtime não verificada" }
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path $iscc)) { throw "Inno Setup não encontrado" }
+          }
+          & $iscc desktop/installer/ControleDosPais.iss
+          if ($LASTEXITCODE -ne 0) { throw "Compilação do instalador" }
+      - name: Testar instalação, atalho e desinstalação
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem desktop/artifacts/Controle-dos-Pais-Windows-*-Setup.exe | Select-Object -First 1
+          if (!$setup) { throw "Instalador ausente" }
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=desktopicon' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Falhou a instalação: $($p.ExitCode)" }
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Controle dos Pais'
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Controle dos Pais.lnk'
+          if (!(Test-Path "$app\ControleDosPais.exe") -or !(Test-Path $shortcut) -or !(Test-Path "$app\unins000.exe")) { throw "Instalação incompleta" }
+          $un = Start-Process -FilePath "$app\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($un.ExitCode -ne 0 -or (Test-Path "$app\ControleDosPais.exe")) { throw "Falhou a desinstalação" }
+      - name: Publicar versão Windows
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [xml]$project = Get-Content desktop/src/ControleDosPais.csproj
+          $version = $project.Project.PropertyGroup.Version
+          $tag = "desktop-v$version"
+          $file = Get-Item "desktop/artifacts/Controle-dos-Pais-Windows-v$version-Setup.exe"
+          $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sidecar = "$($file.FullName).sha256"
+          "$hash  $($file.Name)" | Set-Content $sidecar -Encoding ascii
+          & gh release create $tag $file.FullName $sidecar --target $env:GITHUB_SHA --title "Controle dos Pais Windows $version" --prerelease --notes "Instalador de teste Windows 10/11 x64. Validação real no roteador ainda pendente. Sem assinatura Authenticode do aplicativo; SHA-256 publicado."
+          if ($LASTEXITCODE -ne 0) { throw "Falhou a publicação" }
