@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
     private boolean rememberLogin, originalLogin;
     private Button loginAppearance;
     private LinearLayout tools;
-    private TextView routerSubtitle, versionLabel;
+    private TextView routerSubtitle, versionLabel, loginCredit;
     private String versionName;
     private Button refreshButton, logout;
     private android.view.autofill.AutofillManager autofill;
@@ -152,7 +152,7 @@ public final class MainActivity extends Activity {
         });
         root.addView(updateNotice);
         versionName = installedVersion();
-        versionLabel = label(versionName+"  ·  Teste",12,MUTED,false);
+        versionLabel = label("v"+versionName,12,MUTED,false);
         versionLabel.setGravity(Gravity.CENTER);
         versionLabel.setPadding(0,dp(6),0,dp(8));
         autofill = getSystemService(android.view.autofill.AutofillManager.class);
@@ -177,6 +177,11 @@ public final class MainActivity extends Activity {
         scroll = new ScrollView(this);
         scroll.addView(cards);
         stage.addView(scroll);
+        loginCredit = label("© Desenvolvido por Edson Meira",12,MUTED,false);
+        loginCredit.setGravity(Gravity.CENTER);
+        loginCredit.setPadding(0,dp(4),0,0);
+        loginCredit.setVisibility(View.GONE);
+        root.addView(loginCredit);
         root.addView(versionLabel);
         setContentView(root);
         try (InputStream in = getAssets().open("painel.js");
@@ -272,7 +277,7 @@ public final class MainActivity extends Activity {
         loginOptions.setVisibility(form ? View.VISIBLE : View.GONE);
         routerSubtitle.setText(session.expired ? "Sessão encerrada pelo roteador • entre novamente" : "ZTE F670L  •  Wi-Fi de casa");
         routerSubtitle.setVisibility(form ? View.VISIBLE : View.GONE);
-        versionLabel.setText(form ? "v"+versionName : versionName+"  ·  Teste");
+        loginCredit.setVisibility(form ? View.VISIBLE : View.GONE);
         versionLabel.setVisibility(versionName.isEmpty() ? View.GONE : View.VISIBLE);
         tools.setVisibility(form ? View.GONE : View.VISIBLE);
         logout.setVisibility(form ? View.GONE : View.VISIBLE);

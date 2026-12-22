@@ -19,8 +19,10 @@
             botao.classList.remove('controlepais-entrar');
             botao.style.removeProperty('--controlepais-centralizar');
         }
-        for (const el of document.querySelectorAll('.controlepais-neon-form,.controlepais-enfeite')) {
-            el.classList.remove('controlepais-neon-form','controlepais-enfeite');
+        const classes = ['controlepais-neon-form','controlepais-enfeite','controlepais-campo',
+            'controlepais-rotulo','controlepais-linha','controlepais-tabela'];
+        for (const el of document.querySelectorAll('.'+classes.join(',.'))) {
+            el.classList.remove(...classes);
         }
     };
     const centralizarEntrada = () => {
@@ -65,6 +67,20 @@
                     return {tipo:'login',tema:false};
             }
             cartao.classList.add('controlepais-neon-form');
+            // Alinha somente as duas entradas já identificadas. Não troca a ordem ou
+            // a identidade dos controles do firmware; não lê rótulos privados nem valores.
+            for (const campo of [unica(cartao,usuario),campoSenha]) {
+                if (!campo) continue;
+                campo.classList.add('controlepais-campo');
+                for (const rotulo of campo.labels || [])
+                    if (cartao.contains(rotulo)) rotulo.classList.add('controlepais-rotulo');
+                const linha = campo.closest('tr'), tabela = campo.closest('table');
+                if (linha && tabela && cartao.contains(tabela) &&
+                    lista(linha,usuario+',input[type=password],button,select,textarea,input[type=button],input[type=submit]').length===1) {
+                    linha.classList.add('controlepais-linha');
+                    tabela.classList.add('controlepais-tabela');
+                }
+            }
             // Oculta apenas cabeçalhos/rodapés decorativos, nunca alertas ou controles.
             for (const bloco of document.querySelectorAll('header,footer,#page_footer')) {
                 if (bloco.contains(cartao) || cartao.contains(bloco) ||
@@ -84,6 +100,13 @@
                 'border-radius:18px!important;box-shadow:0 10px 26px #0005;font-family:system-ui,sans-serif!important}',
                 '.controlepais-neon-form table,.controlepais-neon-form td{background-color:transparent!important}',
                 '.controlepais-neon-form table{max-width:100%!important;min-width:0!important}',
+                '.controlepais-tabela,.controlepais-tabela > tbody{display:block!important;width:100%!important}',
+                '.controlepais-linha{display:block!important;width:100%!important}',
+                '.controlepais-linha > td,.controlepais-linha > th{display:block!important;width:100%!important;',
+                'text-align:left!important;padding:0!important;box-sizing:border-box!important}',
+                '.controlepais-neon-form .controlepais-rotulo{display:block!important;text-align:left!important;float:none!important}',
+                '.controlepais-neon-form .controlepais-campo{display:block!important;float:none!important;width:100%!important;',
+                'margin:6px 0 14px!important}',
                 '.controlepais-neon-form label{color:#e8f3fa!important;font-size:14px!important}',
                 '.controlepais-neon-form input[type=text],.controlepais-neon-form input[type=email],',
                 '.controlepais-neon-form input:not([type]),.controlepais-neon-form input[type=password]{',
@@ -96,7 +119,7 @@
                 'background:#6de9eb!important;color:#09151e!important;border:0!important;',
                 'border-radius:10px!important;min-height:44px!important;padding:8px 15px!important;font-weight:700!important}',
                 '.controlepais-neon-form .controlepais-entrar{display:block!important;margin-inline:auto!important;',
-                'min-width:min(128px,100%)!important;text-align:center!important;translate:var(--controlepais-centralizar,0px) 0!important}',
+                'min-width:min(128px,calc(100vw - 72px))!important;text-align:center!important;translate:var(--controlepais-centralizar,0px) 0!important}',
                 '.controlepais-neon-form input:focus-visible,.controlepais-neon-form button:focus-visible',
                 '{outline:2px solid #6de9eb!important;outline-offset:2px}'
             ].join(' ');

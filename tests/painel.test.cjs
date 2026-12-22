@@ -316,3 +316,20 @@ test('Entrar fica no centro do cartão mesmo quando a célula original está des
   assert.equal(entrar.style.getPropertyValue('--controlepais-centralizar'),'');
   assert.equal(entrar.closest('form'),form);
 });
+
+test('tema alinha os dois campos e remove as alterações no formulário original',()=>{
+  const {doc,read}=page();
+  doc.body.innerHTML='<form><table><tr><td><label for="u">Usuário</label></td><td><input id="u" type="text"></td></tr>'+
+    '<tr><td><label for="p">Senha</label></td><td><input id="p" type="password"></td></tr>'+
+    '<tr><td><button type="submit">Entrar</button></td></tr></table></form>';
+  const inputs=[...doc.querySelectorAll('input')];
+  for(const input of inputs) Object.defineProperty(input,'value',{get(){throw Error('campo não deve ser lido')}});
+  assert.equal(read(0,null,null,1).tema,true);
+  assert.equal(doc.querySelectorAll('.controlepais-campo').length,2);
+  assert.equal(doc.querySelectorAll('.controlepais-rotulo').length,2);
+  assert.equal(doc.querySelectorAll('.controlepais-linha').length,2);
+  assert.equal(doc.querySelectorAll('.controlepais-tabela').length,1);
+  assert.equal(read(0,null,null,-1).tema,false);
+  assert.equal(doc.querySelectorAll('[class^="controlepais"]').length,0);
+  assert.deepEqual([...doc.querySelectorAll('input')],inputs);
+});
