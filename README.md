@@ -12,13 +12,13 @@ Criar, renomear e excluir regras pelo app fica fora do escopo inicial. O app aco
 
 ## Estado atual
 
-Versão de teste 0.4.10. O interruptor Neon altera regras de bloqueio de internet pelo formulário oficial em segundo plano. Filtros de sites, vínculos repetidos e regras sem identificação segura permanecem somente para leitura. O app confirma a alteração após consultar a lista novamente. Se o painel demorar ou não confirmar a alteração, o app busca o estado novamente sem repetir o envio. A função Atualizar permanece como alternativa.
+Versão de teste 0.4.11. O interruptor Neon altera regras de bloqueio de internet pelo formulário oficial em segundo plano. Filtros de sites, vínculos repetidos e regras sem identificação segura permanecem somente para leitura. O app confirma a alteração após consultar a lista novamente. Se o painel demorar ou não confirmar a alteração, o app busca o estado novamente sem repetir o envio. A função Atualizar permanece como alternativa.
 
 Ao voltar ao app, a última lista confirmada fica visível, somente para consulta, até a releitura automática. Sem Wi-Fi, as chaves continuam desabilitadas. A consulta de versões públicas no GitHub é independente do painel; o aviso abre a página de downloads e não instala nada sozinho.
 
 ## Teste no Android
 
-Instale `build/Controle-dos-Pais-v0.4.10-teste.apk` em Android 9 ou superior. Use exclusivamente o Wi-Fi doméstico. O painel usa HTTP sem criptografia. Confira a rede antes de digitar a senha no formulário original. Não prossiga se aparecer um aviso de segurança.
+Instale `build/Controle-dos-Pais-v0.4.11-teste.apk` em Android 9 ou superior. Use exclusivamente o Wi-Fi doméstico. O painel usa HTTP sem criptografia. Confira a rede antes de digitar a senha no formulário original. Não prossiga se aparecer um aviso de segurança.
 
 Esta revisão mantém a WebView durante a exibição dos cards, ao minimizar e ao atualizar. A releitura passa por Inicio e aguarda a área de dispositivos WLAN antes de reabrir os controles parentais. Sair encerra a sessão local do app. O encerramento no servidor não foi verificado. O processo pode ser encerrado pelo Android em segundo plano.
 

@@ -296,3 +296,23 @@ test('estrutura desconhecida continua com o acesso oficial sem alterações',()=
   assert.equal(read(0,null,null,1).tema,false);
   assert.equal(doc.querySelector('.controlepais-neon-form'),null);
 });
+
+test('Entrar fica no centro do cartão mesmo quando a célula original está deslocada',()=>{
+  const {doc,read}=page();
+  doc.body.innerHTML='<form><input type="text"><input type="password"><button type="button">Ajuda</button><button type="submit">Entrar</button></form>';
+  const form=doc.querySelector('form'), entrar=doc.querySelector('[type=submit]');
+  let largura=300;
+  form.getBoundingClientRect=()=>({left:10,width:largura});
+  entrar.getBoundingClientRect=()=>({left:36+(parseFloat(entrar.style.getPropertyValue('--controlepais-centralizar'))||0),width:100});
+  assert.equal(read(0,null,null,1).tema,true);
+  assert.equal(entrar.style.getPropertyValue('--controlepais-centralizar'),'74.0px');
+  read(0);
+  assert.equal(entrar.style.getPropertyValue('--controlepais-centralizar'),'74.0px');
+  largura=360;
+  read(0);
+  assert.equal(entrar.style.getPropertyValue('--controlepais-centralizar'),'104.0px');
+  assert.ok(!doc.querySelector('[type=button]').classList.contains('controlepais-entrar'));
+  read(0,null,null,-1);
+  assert.equal(entrar.style.getPropertyValue('--controlepais-centralizar'),'');
+  assert.equal(entrar.closest('form'),form);
+});

@@ -15,9 +15,37 @@
     const limparTema = () => {
         const tema = document.getElementById(temaId);
         if (tema) tema.remove();
+        for (const botao of document.querySelectorAll('.controlepais-entrar')) {
+            botao.classList.remove('controlepais-entrar');
+            botao.style.removeProperty('--controlepais-centralizar');
+        }
         for (const el of document.querySelectorAll('.controlepais-neon-form,.controlepais-enfeite')) {
             el.classList.remove('controlepais-neon-form','controlepais-enfeite');
         }
+    };
+    const centralizarEntrada = () => {
+        const cartao = document.querySelector('.controlepais-neon-form');
+        if (!cartao) return;
+        const acoes = lista(cartao,'button,input[type=submit],input[type=button],a[role=button]');
+        const peloNome = acoes.filter(botao=>{
+            // O atributo value só é consultado em botões, nunca em campos.
+            const rotulo = botao.getAttribute('aria-label') ||
+                (botao.tagName==='INPUT' ? botao.getAttribute('value') : botao.textContent) || '';
+            return /^(entrar|acessar|login|log in|sign in)$/i.test(rotulo.trim());
+        });
+        const submits = acoes.filter(botao=>botao.type==='submit');
+        const botao = peloNome.length===1 ? peloNome[0] :
+            peloNome.length===0 && submits.length===1 ? submits[0] : null;
+        if (!botao) return;
+        botao.classList.add('controlepais-entrar');
+        if (typeof CSS!=='undefined' && !CSS.supports('translate','1px 0')) return;
+        const a = cartao.getBoundingClientRect(), b = botao.getBoundingClientRect();
+        // Centraliza pelo cartão, mesmo se o firmware pôs o botão numa célula lateral.
+        if (a.width < 1 || b.width < 1 || b.width > a.width) return;
+        const erro = (a.left+a.width/2)-(b.left+b.width/2);
+        if (Math.abs(erro)<0.75) return;
+        const anterior = parseFloat(botao.style.getPropertyValue('--controlepais-centralizar'))||0;
+        botao.style.setProperty('--controlepais-centralizar', (anterior+erro).toFixed(1)+'px');
     };
     if (campoSenha && !unica(document,'#LogOffLnk') && !unica(document,'#ParentCtrlBar')) {
         delete window[Symbol.for('controlepais.referencias')];
@@ -64,14 +92,17 @@
                 'color:#edf8ff!important;border:1px solid #4d6c80!important;border-radius:9px!important;',
                 'font-size:16px!important}',
                 '.controlepais-neon-form button[type=submit],.controlepais-neon-form button:not([type]),',
-                '.controlepais-neon-form input[type=submit]{',
+                '.controlepais-neon-form input[type=submit],.controlepais-neon-form .controlepais-entrar{',
                 'background:#6de9eb!important;color:#09151e!important;border:0!important;',
                 'border-radius:10px!important;min-height:44px!important;padding:8px 15px!important;font-weight:700!important}',
+                '.controlepais-neon-form .controlepais-entrar{display:block!important;margin-inline:auto!important;',
+                'min-width:min(128px,100%)!important;text-align:center!important;translate:var(--controlepais-centralizar,0px) 0!important}',
                 '.controlepais-neon-form input:focus-visible,.controlepais-neon-form button:focus-visible',
                 '{outline:2px solid #6de9eb!important;outline-offset:2px}'
             ].join(' ');
             document.head.appendChild(style);
         }
+        if (document.getElementById(temaId)) centralizarEntrada();
         return {tipo:'login',tema:!!document.getElementById(temaId)};
     }
     if (document.getElementById(temaId)) limparTema();
