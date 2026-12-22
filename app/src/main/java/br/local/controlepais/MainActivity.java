@@ -39,7 +39,8 @@ public final class MainActivity extends Activity {
     private boolean rememberLogin, originalLogin;
     private Button loginAppearance;
     private LinearLayout tools;
-    private TextView routerSubtitle;
+    private TextView routerSubtitle, versionLabel;
+    private String versionName;
     private Button refreshButton, logout;
     private android.view.autofill.AutofillManager autofill;
     private ConnectivityManager network;
@@ -150,9 +151,10 @@ public final class MainActivity extends Activity {
             }
         });
         root.addView(updateNotice);
-        TextView version = label(installedVersion()+"  ·  Teste",12,MUTED,false);
-        version.setGravity(Gravity.CENTER);
-        version.setPadding(0,dp(6),0,dp(8));
+        versionName = installedVersion();
+        versionLabel = label(versionName+"  ·  Teste",12,MUTED,false);
+        versionLabel.setGravity(Gravity.CENTER);
+        versionLabel.setPadding(0,dp(6),0,dp(8));
         autofill = getSystemService(android.view.autofill.AutofillManager.class);
         rememberLogin = getPreferences(0).getBoolean("autofill",false);
         stage = new FrameLayout(this);
@@ -175,7 +177,7 @@ public final class MainActivity extends Activity {
         scroll = new ScrollView(this);
         scroll.addView(cards);
         stage.addView(scroll);
-        root.addView(version);
+        root.addView(versionLabel);
         setContentView(root);
         try (InputStream in = getAssets().open("painel.js");
              BufferedReader input = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
@@ -270,6 +272,8 @@ public final class MainActivity extends Activity {
         loginOptions.setVisibility(form ? View.VISIBLE : View.GONE);
         routerSubtitle.setText(session.expired ? "Sessão encerrada pelo roteador • entre novamente" : "ZTE F670L  •  Wi-Fi de casa");
         routerSubtitle.setVisibility(form ? View.VISIBLE : View.GONE);
+        versionLabel.setText(form ? "v"+versionName : versionName+"  ·  Teste");
+        versionLabel.setVisibility(versionName.isEmpty() ? View.GONE : View.VISIBLE);
         tools.setVisibility(form ? View.GONE : View.VISIBLE);
         logout.setVisibility(form ? View.GONE : View.VISIBLE);
         refreshButton.setVisibility(session.showRefresh() ? View.VISIBLE : View.GONE);
