@@ -1,4 +1,4 @@
-#define AppVersion "0.1.0"
+#define AppVersion "0.1.1"
 [Setup]
 AppId={{2E3F9826-B62D-4D57-90E7-E1830E0EF7AF}
 AppName=Controle dos Pais

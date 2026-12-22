@@ -27,6 +27,8 @@ namespace ControleDosPais {
         readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
         readonly CancellationTokenSource lifetime=new CancellationTokenSource();
         WebView2 web;
+        TableLayoutPanel layout;
+        string desktopLogin;
         RouterEngine engine;
         bool busy, authentic, login, originalLogin, lastNetwork, loaded, navigation, initialized;
         int document;
@@ -41,7 +43,7 @@ namespace ControleDosPais {
             StartPosition=FormStartPosition.CenterScreen; ClientSize=new Size(550,650);
             MinimumSize=new Size(430,490);
             BackColor=BG; ForeColor=Ink; Font=new Font("Segoe UI",10);
-            var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(16),BackColor=BG};
+            var root=layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(16),BackColor=BG};
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute,64));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
@@ -81,10 +83,14 @@ namespace ControleDosPais {
                 if(!login||busy||engine==null)return;
                 originalLogin=!originalLogin;
                 original.Text=originalLogin?"Visual do app":"Formulário original";
-                try{await engine.CallAsync(0,null,null,originalLogin?-1:1,lifetime.Token);}catch{}
+                try {
+                    if(originalLogin) await PaintDesktopLogin(false);
+                    await engine.CallAsync(0,null,null,originalLogin?-1:1,lifetime.Token);
+                    if(!originalLogin) await PaintDesktopLogin(true);
+                }catch{}
             };
             original.Visible=false;foot.Controls.Add(original,0,0);
-            var version=Label("v0.1.0 • Windows",9,Muted);version.TextAlign=ContentAlignment.MiddleRight;foot.Controls.Add(version,1,0);
+            var version=Label("v0.1.1 • Windows",9,Muted);version.TextAlign=ContentAlignment.MiddleRight;foot.Controls.Add(version,1,0);
             var credit=Label("© Desenvolvido por Edson Meira",9,Muted);credit.TextAlign=ContentAlignment.MiddleCenter;
             foot.Controls.Add(credit,0,1);foot.SetColumnSpan(credit,2);root.Controls.Add(foot,0,4);
             Controls.Add(root);
@@ -143,6 +149,8 @@ namespace ControleDosPais {
                 core.NavigationCompleted+=(_,e)=>{navigation=false;if(!e.IsSuccess)loaded=false;};
                 using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("ControleDosPais.painel.js"))
                 using(var reader=new StreamReader(stream))engine=new RouterEngine(this,reader.ReadToEnd());
+                using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("ControleDosPais.desktop-login.js"))
+                using(var reader=new StreamReader(stream)) desktopLogin=reader.ReadToEnd();
                 initialized=true;
                 lastNetwork=IsHomeNetwork;
             }catch{
@@ -169,7 +177,7 @@ namespace ControleDosPais {
             bool net=IsHomeNetwork;
             if(!net) {
                 if(lastNetwork||status.Text.StartsWith("Preparando")){
-                    status.Text="Sem rede de casa • último estado";list.Enabled=false;login=false;list.BringToFront();original.Visible=false;
+                    status.Text="Sem rede de casa • último estado";list.Enabled=false;login=false;list.BringToFront();original.Visible=false;LoginLayout(false);
                 } lastNetwork=false;return;
             }
             if(!lastNetwork){lastNetwork=true;await RefreshRules(true);return;}
@@ -202,16 +210,34 @@ namespace ControleDosPais {
             catch {status.Text="Não foi possível consultar. Clique em Atualizar.";list.BringToFront();authentic=false;login=false;}
             finally {End();}
         }
+        async Task PaintDesktopLogin(bool enabled) {
+            if(string.IsNullOrEmpty(desktopLogin))return;
+            await ExecuteAsync(desktopLogin+"("+(enabled?"true":"false")+")");
+            // O centrador do leitor recalcula a posição do botão após o ajuste de layout.
+            if(enabled) await engine.CallAsync(0,null,null,0,lifetime.Token);
+        }
+
+        void LoginLayout(bool show) {
+            layout.RowStyles[2].Height=show?0:40;
+            update.Visible=!show;
+        }
+
         async Task RenderAsync(Reply r,bool wasLogin=false) {
             if(IsDisposed||lifetime.IsCancellationRequested)return;
             if(r.tipo=="login"){
                 authentic=false;login=true;list.Controls.Clear();original.Visible=true;
+                LoginLayout(true);
                 status.Text="Entre com o login original do ZTE.";
-                if(!wasLogin&&!originalLogin){
-                    try{await engine.CallAsync(0,null,null,1,lifetime.Token);}catch{}
+                if(!originalLogin){
+                    try {
+                        if(!r.tema) await engine.CallAsync(0,null,null,1,lifetime.Token);
+                        await PaintDesktopLogin(true);
+                    }catch{}
                 }
                 web.BringToFront(); return;
             }
+            if(wasLogin || login) try {await PaintDesktopLogin(false);}catch{}
+            LoginLayout(false);
             login=false;original.Visible=false;list.BringToFront();
             if(r.tipo!="lista"||r.regras==null){
                 authentic=false;
@@ -266,7 +292,7 @@ namespace ControleDosPais {
         async Task SignOut(){
             if(busy||web==null)return;
             Begin("Encerrando sessão…");
-            authentic=false;login=false;originalLogin=false;original.Visible=false;
+            authentic=false;login=false;originalLogin=false;original.Visible=false;LoginLayout(false);
             list.Controls.Clear(); list.BringToFront();
             try{
                 web.CoreWebView2.CookieManager.DeleteAllCookies();
@@ -281,7 +307,7 @@ namespace ControleDosPais {
                     string body=await client.DownloadStringTaskAsync("https://api.github.com/repos/dev-edson2020/Controle-dos-Pais/releases?per_page=30");
                     var json=new JavaScriptSerializer{MaxJsonLength=524288};
                     var entries=json.Deserialize<List<Dictionary<string,object>>>(body);
-                    Version best=new Version(0,1,0);
+                    Version best=new Version(0,1,1);
                     foreach(var r in entries){
                         if(!r.ContainsKey("draft")||!(r["draft"] is bool)|| (bool)r["draft"])continue;
                         var tag=r.ContainsKey("tag_name")?r["tag_name"] as string:null;
@@ -289,7 +315,7 @@ namespace ControleDosPais {
                         Version n;
                         if(Version.TryParse(tag.Substring(9),out n)&&n>best)best=n;
                     }
-                    if(!IsDisposed&&best>new Version(0,1,0))update.Text="Nova versão Windows: "+best;
+                    if(!IsDisposed&&best>new Version(0,1,1))update.Text="Nova versão Windows: "+best;
                 }
             }catch{}
         }
