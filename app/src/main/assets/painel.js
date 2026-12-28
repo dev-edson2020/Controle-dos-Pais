@@ -1,4 +1,4 @@
-(function ler(etapa, editar, pendente, aplicarTema) {
+(function ler(etapa, editar, pendente, aplicarTema, loginAction) {
     if (location.origin !== 'http://192.168.1.1') return {tipo:'bloqueado'};
     const visivel = el => el.getClientRects().length > 0 &&
         getComputedStyle(el).visibility === 'visible';
@@ -51,6 +51,56 @@
     };
     if (campoSenha && !unica(document,'#LogOffLnk') && !unica(document,'#ParentCtrlBar')) {
         delete window[Symbol.for('controlepais.referencias')];
+        // Only an explicit native action may read or fill credentials. The usual
+        // reader never reads their values. Accept one unambiguous original form only.
+        if (loginAction) {
+            const users = 'input[type=text],input[type=email],input:not([type])';
+            const actions = 'button,input[type=submit],input[type=button],a[role=button]';
+            const safe = el => el && unica(el,users) && unica(el,'input[type=password]')===campoSenha
+                && !el.querySelector('iframe') && lista(el,actions).length>0;
+            let form=campoSenha.closest('form');
+            if (!safe(form)) {
+                form=campoSenha.parentElement;
+                for (let i=0;i<5 && form && form!==document.body && !safe(form);i++) form=form.parentElement;
+            }
+            if (!safe(form) || form===document.body || form===document.documentElement ||
+                form.querySelector('input[type=password][disabled]') || (form.action && new URL(form.action,location.href).origin!==location.origin))
+                return {tipo:'login_inseguro'};
+            const user=unica(form,users), buttons=lista(form,actions);
+            const named=buttons.filter(b=>/^(entrar|acessar|login|log in|sign in)$/i.test(
+                (b.getAttribute('aria-label')||(b.tagName==='INPUT'?b.getAttribute('value'):b.textContent)||'').trim()));
+            const submits=buttons.filter(b=>b.type==='submit');
+            const button=named.length===1?named[0]:named.length===0&&submits.length===1?submits[0]:null;
+            if (!button || button.disabled || user.disabled || user.readOnly || campoSenha.readOnly)
+                return {tipo:'login_inseguro'};
+            if (button.formAction && button.hasAttribute('formaction') &&
+                new URL(button.formAction,location.href).origin!==location.origin) return {tipo:'login_inseguro'};
+            if (loginAction.mode==='capture') {
+                if (!user.value || !campoSenha.value) return {tipo:'login_vazio'};
+                return {tipo:'login_capturado',usuario:user.value,senha:campoSenha.value};
+            }
+            if (loginAction.mode==='submit') {
+                if (typeof loginAction.usuario!=='string' || typeof loginAction.senha!=='string' ||
+                    !loginAction.usuario || !loginAction.senha) return {tipo:'login_vazio'};
+                // Don't overwrite anything the user has started entering.
+                if (loginAction.auto && (user.value || campoSenha.value)) return {tipo:'login_editado'};
+                if (!loginAction.auto && (user.value!==loginAction.usuario || campoSenha.value!==loginAction.senha))
+                    return {tipo:'login_editado'};
+                if (loginAction.auto) {
+                    for (const [field,value] of [[user,loginAction.usuario],[campoSenha,loginAction.senha]]) {
+                        field.value=value;
+                        field.dispatchEvent(new Event('input',{bubbles:true}));
+                        field.dispatchEvent(new Event('change',{bubbles:true}));
+                    }
+                    if (!button.isConnected || !visivel(button) || button.disabled ||
+                        user.value!==loginAction.usuario || campoSenha.value!==loginAction.senha) return {tipo:'login_inseguro'};
+                }
+                button.click();
+                return {tipo:'login_enviado'};
+            }
+            return {tipo:'login_inseguro'};
+        }
+
         if (aplicarTema === -1) limparTema();
         if (aplicarTema > 0 && !document.getElementById(temaId) && document.head) {
             // Os controles e o envio permanecem exatamente no lugar original no DOM.
@@ -128,6 +178,7 @@
         if (document.getElementById(temaId)) centralizarEntrada();
         return {tipo:'login',tema:!!document.getElementById(temaId)};
     }
+    if (loginAction) return {tipo:'login_inseguro'};
     if (document.getElementById(temaId)) limparTema();
     if (campoSenha) return {tipo:'aguarde'};
     const rodape = document.querySelector('#page_footer');

@@ -60,7 +60,7 @@ final class Session {
     boolean secure() { return screen != Screen.CARDS; }
     static boolean retryRead(boolean empty, boolean pending, boolean sent,
                              boolean oldState, int attempts) {
-        if (attempts >= 2) return false;
+        if (attempts >= (pending && sent ? 5 : 2)) return false;
         if (empty) return pending || attempts == 0;
         return pending && sent && oldState;
     }

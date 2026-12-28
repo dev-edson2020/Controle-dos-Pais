@@ -333,3 +333,46 @@ test('tema alinha os dois campos e remove as alterações no formulário origina
   assert.equal(doc.querySelectorAll('[class^="controlepais"]').length,0);
   assert.deepEqual([...doc.querySelectorAll('input')],inputs);
 });
+
+test('login salvo: captura explícita e envio original, sem ler campos no ciclo normal',()=>{
+  const {doc,read}=page();
+  doc.body.innerHTML='<form action="/original"><input name="u" type="text"><input name="p" type="password"><button type="submit">Entrar</button></form>';
+  const user=doc.querySelector('[name=u]'), pass=doc.querySelector('[name=p]');
+  let submits=0;
+  doc.forms[0].addEventListener('submit',e=>{e.preventDefault();submits++;});
+  user.value='teste'; pass.value='senha-ficticia';
+  assert.equal(read(0).tipo,'login');
+  const captured=read(0,null,null,0,{mode:'capture'});
+  assert.equal(captured.tipo,'login_capturado');
+  assert.equal(captured.usuario,'teste');
+  assert.equal(captured.senha,'senha-ficticia');
+  assert.equal(submits,0);
+  assert.equal(read(0,null,null,0,{mode:'submit',usuario:'teste',senha:'senha-ficticia',auto:false}).tipo,'login_enviado');
+  assert.equal(submits,1);
+});
+test('relogin automático preenche formulário original só se vazio e não repete envio',()=>{
+  const {doc,read}=page();
+  doc.body.innerHTML='<form action="/original"><input type="text"><input type="password"><button type="submit">Entrar</button></form>';
+  let submits=0;
+  doc.forms[0].addEventListener('submit',e=>{e.preventDefault();submits++;});
+  const action={mode:'submit',usuario:'teste',senha:'senha-ficticia',auto:true};
+  assert.equal(read(0,null,null,0,action).tipo,'login_enviado');
+  assert.equal(doc.querySelector('[type=password]').value,'senha-ficticia');
+  assert.equal(read(0,null,null,0,action).tipo,'login_editado');
+  assert.equal(submits,1);
+});
+test('login salvo não envia credenciais a outra origem ou formulário ambíguo',()=>{
+  const action={mode:'submit',usuario:'teste',senha:'senha-ficticia',auto:true};
+  for(const html of [
+    '<form action="https://example.invalid/"><input type="text"><input type="password"><button type="submit">Entrar</button></form>',
+    '<form><input type="text"><input type="text"><input type="password"><button type="submit">Entrar</button></form>',
+    '<form><input type="text"><input type="password"><button type="submit">Entrar</button><button type="submit">Entrar</button></form>',
+    '<form><input type="text"><input type="password"><button type="submit" disabled>Entrar</button></form>'
+  ]){
+    const {doc,read}=page(); doc.body.innerHTML=html;
+    assert.equal(read(0,null,null,0,action).tipo,'login_inseguro');
+    assert.equal(doc.querySelector('[type=password]').value,'');
+  }
+  const other=page('https://example.invalid/');other.doc.body.innerHTML='<input type=password>';
+  assert.equal(other.read(0,null,null,0,action).tipo,'bloqueado');
+});

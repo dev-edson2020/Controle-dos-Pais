@@ -37,6 +37,15 @@ public final class MainActivity extends Activity {
     private final Session session = new Session();
     private LinearLayout loginOptions;
     private boolean rememberLogin, originalLogin;
+    private LoginVault vault;
+    private Button rememberAction;
+    private JSONObject pendingLogin;
+    private String pendingNetwork;
+    private long pendingLoginAt;
+    private boolean autoTried;
+    private static final int WIFI_ID_PERMISSION = 41;
+    private JSONArray lastConfirmedRows;
+    private boolean pendingVisual;
     private Button loginAppearance;
     private LinearLayout tools;
     private TextView routerSubtitle, versionLabel, loginCredit;
@@ -66,6 +75,8 @@ public final class MainActivity extends Activity {
 
     private void waitForWifi() {
         waitingForWifi = true;
+        restorePendingVisual();
+        clearPendingLogin();
         reviewRule = null;
         cancelRead();
         session.begin();
@@ -157,6 +168,7 @@ public final class MainActivity extends Activity {
         versionLabel.setPadding(0,dp(6),0,dp(8));
         autofill = getSystemService(android.view.autofill.AutofillManager.class);
         rememberLogin = getPreferences(0).getBoolean("autofill",false);
+        vault = new LoginVault(this);
         stage = new FrameLayout(this);
         root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
         loginOptions = row();
@@ -172,6 +184,10 @@ public final class MainActivity extends Activity {
         loginOptions.addView(loginAppearance);
         loginOptions.setVisibility(View.GONE);
         root.addView(loginOptions);
+        rememberAction = action("Entrar e salvar login",true);
+        rememberAction.setVisibility(View.GONE);
+        rememberAction.setOnClickListener(v -> saveEnteredLogin());
+        root.addView(rememberAction);
         cards = new LinearLayout(this);
         cards.setOrientation(LinearLayout.VERTICAL);
         scroll = new ScrollView(this);
@@ -236,9 +252,108 @@ public final class MainActivity extends Activity {
                 rememberLogin=false;
                 getPreferences(0).edit().putBoolean("autofill",false).apply();
                 if (autofill!=null) autofill.cancel();
+                vault.clear();
+                clearPendingLogin();
                 Toast.makeText(this,"Remova também a entrada no seu gerenciador de senhas.",Toast.LENGTH_LONG).show();
                 signOut();
             }).show();
+    }
+
+    private String currentWifiId() {
+        if (!wifi() || checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return null;
+        try {
+            android.net.wifi.WifiManager manager = (android.net.wifi.WifiManager)
+                getApplicationContext().getSystemService(WIFI_SERVICE);
+            android.net.wifi.WifiInfo info = manager == null ? null : manager.getConnectionInfo();
+            return info == null ? null : LoginVault.networkId(info.getSSID(),info.getBSSID());
+        } catch (RuntimeException e) { return null; }
+    }
+
+    private void saveEnteredLogin() {
+        if (!active || web==null || session.screen!=Session.Screen.LOGIN || !wifi()) return;
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            new android.app.AlertDialog.Builder(this).setTitle("Lembrar login neste Wi-Fi")
+                .setMessage("A senha fica criptografada neste celular. O Android exige permissão de localização precisa para reconhecer a rede Wi-Fi autorizada e evitar preencher a senha em outra rede. Nenhuma localização é enviada.")
+                .setPositiveButton("Continuar",(d,w)->requestPermissions(new String[]{
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                    android.Manifest.permission.ACCESS_FINE_LOCATION},WIFI_ID_PERMISSION))
+                .setNegativeButton("Cancelar",null).show();
+            return;
+        }
+        String networkId = currentWifiId();
+        if (networkId==null) {
+            Toast.makeText(this,"Não foi possível identificar este Wi-Fi. Confira a localização e a rede de casa.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        final int token=epoch;
+        web.evaluateJavascript(reader+"(0,null,null,0,{mode:'capture'})",raw->{
+            if (epoch!=token || !active || web==null || session.screen!=Session.Screen.LOGIN
+                    || !networkId.equals(currentWifiId())) return;
+            try {
+                JSONObject captured=new JSONObject(raw);
+                if (!"login_capturado".equals(captured.optString("tipo"))) {
+                    Toast.makeText(this,"Preencha o usuário e a senha no formulário original.",Toast.LENGTH_LONG).show();
+                    return;
+                }
+                pendingLogin=new JSONObject().put("usuario",captured.getString("usuario")).put("senha",captured.getString("senha"));
+                pendingNetwork=networkId;
+                pendingLoginAt=SystemClock.elapsedRealtime();
+                autoTried=true;
+                submitLogin(pendingLogin, networkId, false);
+            } catch (JSONException | NullPointerException ignored) {
+                clearPendingLogin();
+            }
+        });
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] result) {
+        super.onRequestPermissionsResult(code,permissions,result);
+        if (code==WIFI_ID_PERMISSION && currentWifiId()!=null)
+            Toast.makeText(this,"Toque novamente em Entrar e salvar login.",Toast.LENGTH_LONG).show();
+    }
+    private void submitLogin(JSONObject credentials,String networkId,boolean auto) {
+        if (web==null || !active || !networkId.equals(currentWifiId())
+                || session.screen!=Session.Screen.LOGIN) return;
+        int token=epoch;
+        try {
+            JSONObject request=new JSONObject().put("mode","submit").put("auto",auto)
+                .put("usuario",credentials.getString("usuario")).put("senha",credentials.getString("senha"));
+            web.evaluateJavascript(reader+"(0,null,null,0,"+request+")",raw->{
+                if (epoch!=token || !active || web==null) return;
+                try {
+                    String type=new JSONObject(raw).optString("tipo");
+                    if (!"login_enviado".equals(type) && !auto) {
+                        clearPendingLogin();
+                        Toast.makeText(this,"Não foi possível usar o formulário. Confira os dados.",Toast.LENGTH_LONG).show();
+                    }
+                } catch (JSONException | NullPointerException ignored) {}
+            });
+        } catch (JSONException ignored) { clearPendingLogin(); }
+    }
+    private void trySavedLogin() {
+        if (autoTried || pendingLogin!=null || !active || web==null || session.screen!=Session.Screen.LOGIN) return;
+        String networkId=currentWifiId();
+        if (networkId==null) return;
+        JSONObject login=vault.load(networkId);
+        if (login==null) return;
+        autoTried=true; // one attempt per login challenge; failed credentials never loop
+        status.setText("Entrando com o login salvo…");
+        submitLogin(login,networkId,true);
+    }
+    private void clearPendingLogin() {
+        pendingLogin=null;
+        pendingNetwork=null;
+        pendingLoginAt=0;
+    }
+    private void confirmSavedLogin() {
+        if (pendingLogin!=null && pendingNetwork!=null &&
+                pendingNetwork.equals(currentWifiId()) && SystemClock.elapsedRealtime()-pendingLoginAt<30_000L) {
+            boolean saved=vault.save(pendingNetwork,pendingLogin);
+            Toast.makeText(this,saved?"Login salvo neste Wi-Fi":"Não foi possível salvar o login.",Toast.LENGTH_LONG).show();
+        }
+        clearPendingLogin();
+        autoTried=false;
     }
 
     private void paintLogin() {
@@ -275,6 +390,7 @@ public final class MainActivity extends Activity {
             configureAutofill();
         }
         loginOptions.setVisibility(form ? View.VISIBLE : View.GONE);
+        rememberAction.setVisibility(form ? View.VISIBLE : View.GONE);
         routerSubtitle.setText(session.expired ? "Sessão encerrada pelo roteador • entre novamente" : "ZTE F670L  •  Wi-Fi de casa");
         routerSubtitle.setVisibility(form ? View.VISIBLE : View.GONE);
         loginCredit.setVisibility(form ? View.VISIBLE : View.GONE);
@@ -347,6 +463,8 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause() {
         active = false;
+        restorePendingVisual();
+        clearPendingLogin();
         reviewRule = null;
         cancelRead();
         session.pause();
@@ -379,6 +497,10 @@ public final class MainActivity extends Activity {
     private void signOut() {
         if (exiting) return;
         exiting = true;
+        restorePendingVisual();
+        clearPendingLogin();
+        autoTried=true;
+        lastConfirmedRows=null;
         reviewRule = null;
         session.exit();
         cards.removeAllViews();
@@ -394,6 +516,8 @@ public final class MainActivity extends Activity {
         });
     }
     private void fail(String message) {
+        restorePendingVisual();
+        clearPendingLogin();
         reviewRule = null;
         cancelRead();
         session.error();
@@ -527,13 +651,13 @@ public final class MainActivity extends Activity {
 
     // Reabrir a lista é sempre leitura. Nunca voltar à etapa de envio.
     private boolean readAgain(int token) {
-        if (token!=epoch || readRetries>=2 || !wifi() || !active) return false;
+        if (token!=epoch || readRetries >= (reviewRule!=null && sent ? 5 : 2) || !wifi() || !active) return false;
         readRetries++;
         step = -3;
         samples = 0;
         previous = null;
         progressAt = SystemClock.elapsedRealtime();
-        handler.postDelayed(() -> poll(token),120L*readRetries);
+        handler.postDelayed(() -> poll(token),(reviewRule!=null && sent ? 650L : 120L)*readRetries);
         return true;
     }
 
@@ -557,8 +681,16 @@ public final class MainActivity extends Activity {
                 JSONObject result = new JSONObject(raw);
                 String type = result.getString("tipo");
                 boolean login = "login".equals(type);
+                if (pendingLogin!=null) {
+                    long waited=SystemClock.elapsedRealtime()-pendingLoginAt;
+                    // A remaining login form means the attempted authentication has not
+                    // succeeded. Drop the candidate rather than saving a rejected password.
+                    if (waited>=30_000L || (login && waited>=8_000L)) clearPendingLogin();
+                }
                 if (session.screen != Session.Screen.LOGIN && session.form(login,web.getProgress()==100)) {
                     cards.removeAllViews();
+                    lastConfirmedRows=null;
+                    pendingVisual=false;
                     returningWithSession = false;
                     if (reviewRule != null && sent) verifyAfterNavigation = true;
                     reviewRule = null;
@@ -567,6 +699,7 @@ public final class MainActivity extends Activity {
                     status.setText(session.expired ? "O roteador solicitou novo login." : "Entrar no painel do roteador");
                     renderScreen();
                     paintLogin();
+                    trySavedLogin();
                 } else if (!login && session.screen == Session.Screen.LOGIN) {
                     web.getSettings().setUseWideViewPort(true);
                     web.getSettings().setLoadWithOverviewMode(true);
@@ -616,14 +749,18 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void onRuleToggle(JSONObject rule, boolean desired) {
+    private boolean onRuleToggle(JSONObject rule, boolean desired, Switch control) {
         if (!active || exiting || reviewRule != null || web == null || !wifi()
                 || session.screen != Session.Screen.CARDS || rule.optBoolean("duplicada")
                 || rule.optString("ref").isEmpty() || !"internet".equals(rule.optString("tipo"))
-                || !(desired ? "desligado" : "ligado").equals(rule.optString("estado"))) return;
+                || !(desired ? "desligado" : "ligado").equals(rule.optString("estado"))) return false;
         reviewRule = rule;
         sent = false;
+        pendingVisual=true;
+        styleSwitch(control,desired,false);
+        control.setContentDescription("Alteração pendente de confirmação pelo roteador");
         refresh();
+        return true;
     }
 
     private void checkOperation(JSONArray rows, int token) throws JSONException {
@@ -741,7 +878,7 @@ public final class MainActivity extends Activity {
         return icon;
     }
 
-    private Switch neonSwitch(boolean on, boolean enabled, String description) {
+    private void styleSwitch(Switch control, boolean on, boolean enabled) {
         int color = enabled ? (on ? 0xffff647d : 0xff36efb6) : 0xff7c8d97;
         int fill = !enabled ? 0xff19252b : on ? 0xff3a1527 : 0xff10332c;
         GradientDrawable track = neonShape(fill,color,18);
@@ -755,7 +892,6 @@ public final class MainActivity extends Activity {
                     getDrawable(drawable(on ? "lock_closed" : "lock_open"))});
         thumb.setLayerInset(1,dp(4),dp(4),dp(4),dp(4));
         thumb.setLayerInset(2,dp(9),dp(9),dp(9),dp(9));
-        Switch control = new Switch(this);
         control.setShowText(false);
         control.setSplitTrack(false);
         control.setSwitchMinWidth(dp(72));
@@ -764,16 +900,37 @@ public final class MainActivity extends Activity {
         control.setThumbTintList(null);
         control.setTrackTintList(null);
         control.setPadding(0,0,0,0);
-        control.setChecked(on);
         control.setEnabled(enabled);
+    }
+    private Switch neonSwitch(boolean on, boolean enabled, String description) {
+        Switch control=new Switch(this);
+        styleSwitch(control,on,enabled);
+        control.setChecked(on);
         control.setContentDescription(description);
         return control;
+    }
+    private void restorePendingVisual() {
+        if (!pendingVisual) return;
+        pendingVisual=false;
+        if (lastConfirmedRows!=null) {
+            try { renderRows(lastConfirmedRows); }
+            catch (JSONException ignored) { cards.removeAllViews(); }
+        }
     }
 
     private void show(JSONArray rows) throws JSONException {
         cancelRead();
         retryDocument = false;
         returningWithSession = false;
+        pendingVisual=false;
+        lastConfirmedRows=rows;
+        renderRows(rows);
+        session.cards();
+        confirmSavedLogin();
+        renderScreen();
+    }
+
+    private void renderRows(JSONArray rows) throws JSONException {
         cards.removeAllViews();
         int count = rows.length();
         boolean allBlocks = true;
@@ -810,9 +967,9 @@ public final class MainActivity extends Activity {
             if (enabled) {
                 control.setOnCheckedChangeListener((button,desired) -> {
                     if (desired == on) return;
-                    button.setChecked(on);
-                    if (reviewRule!=null) return;
-                    onRuleToggle(rule,desired);
+                    // Keep the requested position while disabled and awaiting
+                    // an authoritative reread; revert only on rejected/failed action.
+                    if (!onRuleToggle(rule,desired,control)) button.setChecked(on);
                 });
             }
             if (on || off) line.addView(control,new LinearLayout.LayoutParams(-2,dp(56)));
@@ -837,7 +994,5 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
             cards.addView(note,params);
         }
-        session.cards();
-        renderScreen();
     }
 }
